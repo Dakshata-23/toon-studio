@@ -6,6 +6,7 @@ export type LowerWear = 'pants' | 'shorts' | 'skirt';
 export type Accessory = 'none' | 'glasses' | 'cap' | 'bow';
 export type VoiceKind = 'cartoon' | 'natural' | 'babble' | 'tts' | 'clip';
 export type Gender = 'male' | 'female';
+export type ClipEffect = 'none' | 'cartoon' | 'high' | 'deep' | 'robot';
 export type CameraMode = 'wide' | 'speaker';
 export type BackgroundId = 'park' | 'room' | 'classroom' | 'street' | 'night' | 'beach' | 'office' | 'custom';
 
@@ -41,6 +42,7 @@ export interface Line {
   motion: Motion;
   voice: VoiceKind;
   clipId?: string;
+  clipEffect?: ClipEffect;
   pauseAfter: number;
 }
 

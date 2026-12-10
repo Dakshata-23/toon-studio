@@ -1,6 +1,6 @@
 import type { VoiceId } from '@diffusionstudio/vits-web';
-import type { Project } from '../types';
-import { babble, clipBuffer, envelopeOf, pitchShift } from './audio';
+import type { CharacterDef, ClipEffect, Project } from '../types';
+import { babble, clipBuffer, envelopeOf, pitchShift, robotize, trimSilence } from './audio';
 import { loadImage } from './backgrounds';
 import { cachedSpeech, cartoonPitch, naturalVoiceOf } from './voices';
 
@@ -51,7 +51,10 @@ export async function buildTimeline(p: Project): Promise<Timeline> {
       let audio: AudioBuffer | undefined;
       let tts: Segment['tts'];
       let pendingVoice = false;
-      if (line.voice === 'clip' && line.clipId) audio = (await clipBuffer(line.clipId)) ?? undefined;
+      if (line.voice === 'clip' && line.clipId) {
+        const raw = await clipBuffer(line.clipId);
+        if (raw) audio = applyClipEffect(trimSilence(raw), line.clipEffect ?? 'cartoon', ch);
+      }
       else if (text) {
         if ((line.voice === 'natural' || line.voice === 'cartoon') && ch) {
           const voice = naturalVoiceOf(ch);
@@ -77,6 +80,16 @@ export async function buildTimeline(p: Project): Promise<Timeline> {
     }
   }
   return { segments, sceneStarts, total: t, missingSpeech };
+}
+
+export function applyClipEffect(buf: AudioBuffer, effect: ClipEffect, ch?: CharacterDef): AudioBuffer {
+  switch (effect) {
+    case 'cartoon': return pitchShift(buf, ch ? cartoonPitch(ch) : 1.3);
+    case 'high': return pitchShift(buf, 1.7);
+    case 'deep': return pitchShift(buf, 0.72);
+    case 'robot': return robotize(buf);
+    default: return buf;
+  }
 }
 
 export function segmentAt(tl: Timeline, t: number): Segment | undefined {

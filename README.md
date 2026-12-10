@@ -12,7 +12,7 @@ A browser-based cartoon video maker. Build a story scene by scene, give characte
   - *Device voice*: voices installed on the device, picked by the character's gender (Hindi works if a Hindi voice is installed); preview only, export uses gibberish sounds
   - *Cartoon*: the character's voice speaking the words, pitch-shifted to sound cartoonish (speed unchanged); pitch per character; included in export
   - *Gibberish*: generated babble sounds instead of words
-  - *My voice*: record from the mic or upload an audio file
+  - *My voice*: record from the mic or upload an audio file; silence at the start/end is trimmed; voice effects: Cartoon (character pitch), High, Deep, Robot or Original; works for any language and is included in export
 - **Playback**: play / pause / resume from the same point, stop, scrub; Space toggles play/pause
 - **Lip-sync**: mouth follows the loudness of the voice audio
 - **Camera**: wide shot or automatic close-up on the speaker

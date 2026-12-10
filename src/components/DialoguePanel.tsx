@@ -1,4 +1,4 @@
-import type { Expression, Line, Motion, Pose, Project, Scene, VoiceKind } from '../types';
+import type { ClipEffect, Expression, Line, Motion, Pose, Project, Scene, VoiceKind } from '../types';
 import { CharacterThumb } from './Thumbs';
 import { VoiceRecorder } from './VoiceRecorder';
 import { newLine } from '../sample';
@@ -16,6 +16,14 @@ const MOTIONS: { id: Motion; label: string }[] = [
   { id: 'exitLeft', label: 'Walk out left' }, { id: 'exitRight', label: 'Walk out right' }, { id: 'jump', label: 'Jump' },
   { id: 'shake', label: 'Shake' }, { id: 'turn', label: 'Turn around' },
 ];
+const EFFECTS: { id: ClipEffect; label: string; title: string }[] = [
+  { id: 'cartoon', label: '🎭 Cartoon', title: "Pitch from this character's Cartoon voice pitch in Cast" },
+  { id: 'high', label: '🐿️ High', title: 'Very high, chipmunk-style' },
+  { id: 'deep', label: '🐻 Deep', title: 'Low, big-character voice' },
+  { id: 'robot', label: '🤖 Robot', title: 'Metallic robot voice' },
+  { id: 'none', label: 'Original', title: 'Your voice as recorded' },
+];
+
 const VOICES: { id: VoiceKind; label: string; title: string }[] = [
   { id: 'cartoon', label: 'Cartoon', title: "Speaks the words in a cartoon character voice; pitch set per character in Cast (included in export)" },
   { id: 'natural', label: 'Real voice', title: "Natural male/female English voice from the character's Cast settings (included in export)" },
@@ -119,7 +127,19 @@ export function DialoguePanel({ project, scene, selectedLineId, onSelectLine, up
                         <button key={v.id} title={v.title} className={'chip text' + (line.voice === v.id ? ' on' : '')} onClick={() => editLine(line.id, (l) => { l.voice = v.id; })}>{v.label}</button>
                       ))}
                     </div>
-                    {line.voice === 'clip' && <VoiceRecorder clipId={line.clipId} onClip={(id) => editLine(line.id, (l) => { l.clipId = id; })} />}
+                    {line.voice === 'clip' && (
+                      <>
+                        <VoiceRecorder clipId={line.clipId} onClip={(id) => editLine(line.id, (l) => { l.clipId = id; })} />
+                        <label className="field-label">Voice effect</label>
+                        <div className="chips">
+                          {EFFECTS.map((fx) => (
+                            <button key={fx.id} title={fx.title} className={'chip text' + ((line.clipEffect ?? 'cartoon') === fx.id ? ' on' : '')}
+                              onClick={() => editLine(line.id, (l) => { l.clipEffect = fx.id; })}>{fx.label}</button>
+                          ))}
+                        </div>
+                        <p className="hint">Works for any language, including Hindi. Press ▶ on the line to hear it with the effect; it's included in the export.</p>
+                      </>
+                    )}
                     {line.voice === 'cartoon' && <p className="hint">The character's voice, pitched up or down like a cartoon. Change the pitch per character in Cast. English only. Each voice downloads once (~60 MB), then works offline.</p>}
                     {line.voice === 'natural' && <p className="hint">English only. The first use of each voice downloads it once (~60 MB); after that it works offline.</p>}
                     {line.voice === 'tts' && <p className="hint">Uses the voices installed on this device (Hindi works if a Hindi voice is installed). Browsers can't record these, so the exported video uses gibberish sounds for this line.</p>}

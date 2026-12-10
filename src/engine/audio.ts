@@ -152,3 +152,47 @@ export function pitchShift(buf: AudioBuffer, factor: number): AudioBuffer {
   byF.set(f, outBuf);
   return outBuf;
 }
+
+const trimCache = new WeakMap<AudioBuffer, AudioBuffer>();
+
+// Cuts leading/trailing silence from a recording, keeping a short margin
+export function trimSilence(buf: AudioBuffer): AudioBuffer {
+  const hit = trimCache.get(buf);
+  if (hit) return hit;
+  const x = buf.getChannelData(0), sr = buf.sampleRate, win = Math.floor(sr * 0.02);
+  let peak = 0;
+  for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
+  const thr = Math.max(0.01, peak * 0.06);
+  const loud = (i: number) => { let m = 0; for (let k = i; k < Math.min(x.length, i + win); k++) m = Math.max(m, Math.abs(x[k])); return m > thr; };
+  let a = 0, b = x.length;
+  while (a < x.length && !loud(a)) a += win;
+  while (b > a && !loud(Math.max(0, b - win))) b -= win;
+  a = Math.max(0, a - Math.floor(sr * 0.08));
+  b = Math.min(x.length, b + Math.floor(sr * 0.12));
+  if (b - a < sr * 0.1 || (a === 0 && b === x.length)) { trimCache.set(buf, buf); return buf; }
+  const out = audioCtx().createBuffer(1, b - a, sr);
+  out.getChannelData(0).set(x.subarray(a, b));
+  trimCache.set(buf, out);
+  return out;
+}
+
+const robotCache = new WeakMap<AudioBuffer, AudioBuffer>();
+
+// Robot voice: ring modulation plus a short metallic echo
+export function robotize(buf: AudioBuffer): AudioBuffer {
+  const hit = robotCache.get(buf);
+  if (hit) return hit;
+  const x = buf.getChannelData(0), sr = buf.sampleRate;
+  const out = audioCtx().createBuffer(1, x.length, sr);
+  const y = out.getChannelData(0);
+  const d = Math.floor(sr * 0.012);
+  for (let i = 0; i < x.length; i++) {
+    const ring = x[i] * Math.sin((2 * Math.PI * 55 * i) / sr);
+    y[i] = 0.8 * ring + (i >= d ? 0.45 * y[i - d] : 0);
+  }
+  let peak = 0;
+  for (let i = 0; i < y.length; i++) peak = Math.max(peak, Math.abs(y[i]));
+  if (peak > 0.98) for (let i = 0; i < y.length; i++) y[i] *= 0.98 / peak;
+  robotCache.set(buf, out);
+  return out;
+}
