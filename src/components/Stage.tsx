@@ -83,12 +83,13 @@ export function Transport({ time, total, mode, onToggle, onStop, onSeek }: {
   const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
   return (
     <div className="transport">
-      <button id="btn-toggle" className="btn round primary" onClick={onToggle} title={mode === 'playing' ? 'Pause (Space)' : 'Play (Space)'}>
-        {mode === 'playing' ? '❚❚' : '▶'}
+      <button id="btn-toggle" className="btn round primary" onClick={onToggle} disabled={total <= 0}
+        title={total <= 0 ? 'Loading sounds…' : mode === 'playing' ? 'Pause (Space)' : 'Play (Space)'}>
+        {total <= 0 ? '…' : mode === 'playing' ? '❚❚' : '▶'}
       </button>
       <button className="btn round" onClick={onStop} disabled={mode === 'stopped'} title="Stop">■</button>
       <input className="scrub" type="range" min={0} max={Math.max(0.01, total)} step={0.01} value={Math.min(time, total)} onChange={(e) => onSeek(Number(e.target.value))} />
-      <span className="time">{fmt(time)} / {fmt(total)}</span>
+      <span className="time">{total <= 0 ? 'Loading…' : `${fmt(time)} / ${fmt(total)}`}</span>
     </div>
   );
 }

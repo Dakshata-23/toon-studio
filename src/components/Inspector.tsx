@@ -1,9 +1,18 @@
-import { useRef, useState } from 'react';
-import type { Accessory, BackgroundId, CameraMode, CharacterDef, HairStyle, LowerWear, Project, Scene } from '../types';
-import { BACKGROUNDS } from '../engine/backgrounds';
+import { useEffect, useRef, useState } from 'react';
+import type { Accessory, BackgroundId, CameraMode, CharacterDef, CharacterKind, HairStyle, LowerWear, Project, Scene, SceneFx, Tint } from '../types';
+import { HORROR_FX, NO_FX } from '../engine/fx';
+import { LibraryTab, SoundSelect, UploadsGrid, uploadImage } from './Library';
+import { OutfitEditor } from './OutfitEditor';
+import { CharacterMaker } from './CharacterMaker';
+import { ConfirmDelete } from './Library';
+import { LIBRARY, type CharacterTemplate } from '../engine/characterLibrary';
+import { addAsset, deleteAsset, getBlob } from '../store';
+import { useAssets } from './useAssets';
+import type { FacialHair } from '../types';
+import { elevenVoices, type ElevenVoice } from '../engine/eleven';
+import { BACKGROUNDS, PHOTOS } from '../engine/backgrounds';
 import { CharacterThumb } from './Thumbs';
-import { PRESETS, newActor, newCharacter } from '../sample';
-import { putBlob, uid } from '../store';
+import { newActor, newCharacter } from '../sample';
 import { NATURAL_VOICES, genderOf, naturalVoiceOf } from '../engine/voices';
 import type { Gender } from '../types';
 
@@ -17,26 +26,38 @@ interface Props {
 }
 
 export function Inspector(props: Props) {
-  const [tab, setTab] = useState<'scene' | 'cast'>('scene');
+  const [tab, setTab] = useState<'scene' | 'cast' | 'files'>('scene');
   return (
     <aside className="inspector">
       <div className="tabs">
         <button className={tab === 'scene' ? 'on' : ''} onClick={() => setTab('scene')}>Scene</button>
         <button className={tab === 'cast' ? 'on' : ''} onClick={() => setTab('cast')}>Cast</button>
+        <button className={tab === 'files' ? 'on' : ''} onClick={() => setTab('files')}>My files</button>
       </div>
-      {tab === 'scene' ? <SceneTab {...props} /> : <CastTab {...props} />}
+      {tab === 'scene' ? <SceneTab {...props} /> : tab === 'cast' ? <CastTab {...props} />
+        : <LibraryTab onDeleted={(a) => props.update((p) => forgetAsset(p, a.id))} />}
     </aside>
   );
 }
 
-function SceneTab({ project, scene, selectedActorId, onSelectActor, updateScene }: Props) {
+// Drops every reference to a deleted upload from the story
+function forgetAsset(p: Project, id: string) {
+  const snd = 'u:' + id;
+  for (const s of p.scenes) {
+    if (s.customImageId === id) { s.customImageId = undefined; s.background = 'park'; }
+    if (s.ambience === snd) s.ambience = undefined;
+    for (const l of s.lines) if (l.sfx === snd) l.sfx = undefined;
+  }
+  for (const c of p.characters) if (c.items) c.items = c.items.filter((i) => i.assetId !== id);
+}
+
+function SceneTab({ project, scene, selectedActorId, onSelectActor, update, updateScene }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const charOf = (id: string) => project.characters.find((c) => c.id === id);
 
   async function upload(f: File) {
-    const id = uid();
-    await putBlob(id, f);
-    updateScene((s) => { s.background = 'custom'; s.customImageId = id; });
+    const a = await uploadImage(f);
+    updateScene((s) => { s.background = 'custom'; s.customImageId = a.id; s.imageUrl = undefined; });
   }
 
   return (
@@ -49,12 +70,33 @@ function SceneTab({ project, scene, selectedActorId, onSelectActor, updateScene 
         <label>Background</label>
         <div className="bg-grid">
           {BACKGROUNDS.map((b) => (
-            <button key={b.id} className={'bg-btn bg-' + b.id + (scene.background === b.id ? ' on' : '')}
-              onClick={() => b.id === 'custom' ? fileRef.current?.click() : updateScene((s) => { s.background = b.id as BackgroundId; })}>
+            <button key={b.id} className={'bg-btn bg-' + b.id + ((b.id === 'custom' ? scene.background === 'custom' && !!scene.customImageId : scene.background === b.id) ? ' on' : '')}
+              onClick={() => b.id === 'custom' ? fileRef.current?.click() : updateScene((s) => { s.background = b.id as BackgroundId; s.imageUrl = undefined; })}>
               {b.label}
             </button>
           ))}
         </div>
+        <label className="field-label">Photos</label>
+        <div className="bg-grid">
+          {PHOTOS.map((ph) => (
+            <button key={ph.url} className={'bg-btn photo' + (scene.background === 'custom' && !scene.customImageId && scene.imageUrl === ph.url ? ' on' : '')}
+              style={{ backgroundImage: `url(${ph.url})` }}
+              onClick={() => updateScene((s) => { s.background = 'custom'; s.imageUrl = ph.url; s.customImageId = undefined; })}>
+              {ph.label}
+            </button>
+          ))}
+        </div>
+        <label className="field-label">My uploads</label>
+        <UploadsGrid selected={scene.background === 'custom' ? scene.customImageId : undefined}
+          onPick={(id) => updateScene((s) => { s.background = 'custom'; s.customImageId = id; s.imageUrl = undefined; })}
+          onDeleted={(id) => update((p) => forgetAsset(p, id))} />
+        <button className="btn small" onClick={() => fileRef.current?.click()}>+ Upload background</button>
+        {scene.background === 'custom' && (
+          <div className="chips">
+            <button className={'chip text' + ((scene.imageFit ?? 'fill') === 'fill' ? ' on' : '')} title="Crop to fill the whole frame" onClick={() => updateScene((s) => { s.imageFit = 'fill'; })}>Fill frame</button>
+            <button className={'chip text' + (scene.imageFit === 'fit' ? ' on' : '')} title="Show the whole picture with a soft blurred border" onClick={() => updateScene((s) => { s.imageFit = 'fit'; })}>Show whole picture</button>
+          </div>
+        )}
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} />
       </div>
       <div className="field">
@@ -64,6 +106,8 @@ function SceneTab({ project, scene, selectedActorId, onSelectActor, updateScene 
           <option value="speaker">Close-up on whoever speaks</option>
         </select>
       </div>
+
+      <MoodFields scene={scene} updateScene={updateScene} />
 
       <div className="field">
         <label>In this scene</label>
@@ -121,8 +165,24 @@ const HAIR: HairStyle[] = ['short', 'long', 'spiky', 'bun', 'curly', 'bald'];
 const LOWER: LowerWear[] = ['pants', 'shorts', 'skirt'];
 const ACCESSORIES: Accessory[] = ['none', 'glasses', 'cap', 'bow'];
 
+// Characters the user saved from the maker, usable in every story
+function useSavedCharacters() {
+  const assets = useAssets('character');
+  const [list, setList] = useState<{ id: string; t: CharacterTemplate }[]>([]);
+  useEffect(() => {
+    Promise.all(assets.map(async (a) => {
+      const b = await getBlob(a.id);
+      return b ? { id: a.id, t: JSON.parse(await b.text()) as CharacterTemplate } : null;
+    })).then((l) => setList(l.filter(Boolean) as { id: string; t: CharacterTemplate }[]));
+  }, [assets]);
+  return list;
+}
+
 function CastTab({ project, update }: Props) {
   const [editing, setEditing] = useState<string | undefined>(project.characters[0]?.id);
+  const [making, setMaking] = useState(false);
+  const [group, setGroup] = useState(LIBRARY[0].group);
+  const saved = useSavedCharacters();
   const ch = project.characters.find((c) => c.id === editing);
   const edit = (fn: (c: CharacterDef) => void) => update((p) => { const c = p.characters.find((x) => x.id === editing); if (c) fn(c); });
 
@@ -157,12 +217,37 @@ function CastTab({ project, update }: Props) {
           ))}
         </div>
       </div>
+      <button className="btn primary" onClick={() => setMaking(true)}>✨ Create your own character</button>
+      {making && (
+        <CharacterMaker onClose={() => setMaking(false)} onDone={async (t, keep) => {
+          setMaking(false);
+          add(t);
+          if (keep) await addAsset('character', t.name, new Blob([JSON.stringify(t)], { type: 'application/json' }));
+        }} />
+      )}
+      {saved.length > 0 && (
+        <div className="field">
+          <label>My characters</label>
+          <div className="add-grid">
+            {saved.map(({ id, t }) => (
+              <div key={id} className="add-btn saved" onClick={() => add(t)} title={'Add ' + t.name}>
+                <CharacterThumb ch={{ ...t, id: 'saved' }} size={44} />
+                <span>+ {t.name}</span>
+                <span className="saved-del"><ConfirmDelete onConfirm={() => deleteAsset(id)} /></span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="field">
-        <label>New character from template</label>
+        <label>Character library</label>
+        <div className="chips">
+          {LIBRARY.map((g) => <button key={g.group} className={'chip text' + (g.group === group ? ' on' : '')} onClick={() => setGroup(g.group)}>{g.group}</button>)}
+        </div>
         <div className="add-grid">
-          {PRESETS.map((p) => (
-            <button key={p.name} className="add-btn" onClick={() => add(p)}>
-              <CharacterThumb ch={{ ...p, id: 'preset' }} size={40} />
+          {LIBRARY.find((g) => g.group === group)!.chars.map((p) => (
+            <button key={p.name} className="add-btn" onClick={() => add(p)} title={'Add ' + p.name}>
+              <CharacterThumb ch={{ ...p, id: 'lib' }} size={44} />
               <span>+ {p.name}</span>
             </button>
           ))}
@@ -207,13 +292,92 @@ function CastTab({ project, update }: Props) {
               </select>
             </div>
           </div>
+          <div className="field-row">
+            <div className="field"><label>Age</label>
+              <select value={ch.size ?? 1} onChange={(e) => edit((c) => { c.size = Number(e.target.value); })}>
+                <option value={0.8}>Kid</option><option value={0.9}>Teen</option><option value={1}>Adult</option>
+              </select>
+            </div>
+            <div className="field"><label>Facial hair</label>
+              <select value={ch.facialHair ?? 'none'} onChange={(e) => edit((c) => { c.facialHair = e.target.value as FacialHair; })}>
+                <option value="none">None</option><option value="mustache">Mustache</option><option value="beard">Beard</option>
+              </select>
+            </div>
+          </div>
+          <div className="field-row">
+            <div className="field"><label>Type</label>
+              <select value={ch.kind ?? 'human'} onChange={(e) => edit((c) => { c.kind = e.target.value as CharacterKind; })}>
+                <option value="human">Person</option>
+                <option value="ghost">Ghost (floats, echo voice)</option>
+              </select>
+            </div>
+            <div className="field"><label>ElevenLabs voice</label>
+              <ElevenVoicePick value={ch.elevenVoiceId} gender={genderOf(ch)} onChange={(id) => edit((c) => { c.elevenVoiceId = id; })} />
+            </div>
+          </div>
           <div className="field">
             <label>Cartoon voice pitch ({ch.voicePitch < 0.9 ? 'deep' : ch.voicePitch > 1.3 ? 'high' : 'medium'})</label>
             <input type="range" min={0.5} max={1.9} step={0.05} value={ch.voicePitch} onChange={(e) => edit((c) => { c.voicePitch = Number(e.target.value); })} />
+          </div>
+          <div className="field">
+            <label>Outfit</label>
+            <OutfitEditor ch={ch} edit={edit} />
           </div>
           <button className="btn danger small" onClick={() => remove(ch.id)}>Delete {ch.name}</button>
         </div>
       )}
     </div>
+  );
+}
+
+function MoodFields({ scene, updateScene }: { scene: Scene; updateScene: Props['updateScene'] }) {
+  const fx = scene.fx ?? NO_FX;
+  const set = (fn: (f: SceneFx) => void) => updateScene((s) => { const f = { ...(s.fx ?? NO_FX) }; fn(f); s.fx = f; });
+  const toggle = (k: 'flicker' | 'fog' | 'rain' | 'grain', label: string) => (
+    <button className={'chip text' + (fx[k] ? ' on' : '')} onClick={() => set((f) => { f[k] = !f[k]; })}>{label}</button>
+  );
+  return (
+    <>
+      <div className="field">
+        <label>Mood</label>
+        <div className="chips">
+          <button className="chip text" onClick={() => updateScene((s) => { s.fx = { ...NO_FX }; })}>☀️ Normal</button>
+          <button className="chip text" onClick={() => updateScene((s) => { s.fx = { ...HORROR_FX }; })}>🌙 Horror night</button>
+        </div>
+        <label className="field-label">Darkness</label>
+        <input type="range" min={0} max={0.85} step={0.05} value={fx.darkness} onChange={(e) => set((f) => { f.darkness = Number(e.target.value); })} />
+        <label className="field-label">Vignette</label>
+        <input type="range" min={0} max={1} step={0.05} value={fx.vignette} onChange={(e) => set((f) => { f.vignette = Number(e.target.value); })} />
+        <div className="row gap">
+          <select value={fx.tint} onChange={(e) => set((f) => { f.tint = e.target.value as Tint; })}>
+            <option value="none">No tint</option><option value="night">Moonlight blue</option><option value="green">Sickly green</option>
+            <option value="red">Blood red</option><option value="sepia">Old sepia</option>
+          </select>
+        </div>
+        <div className="chips">{toggle('flicker', '💡 Flicker')}{toggle('fog', '🌫️ Fog')}{toggle('rain', '🌧️ Rain')}{toggle('grain', '🎞️ Film grain')}</div>
+      </div>
+      <div className="field">
+        <label>Background sound</label>
+        <SoundSelect ambient value={scene.ambience} onChange={(v) => updateScene((s) => { s.ambience = v; })} />
+        {scene.ambience && (
+          <input type="range" min={0.05} max={1} step={0.05} value={scene.ambienceVolume ?? 0.35} onChange={(e) => updateScene((s) => { s.ambienceVolume = Number(e.target.value); })} />
+        )}
+      </div>
+    </>
+  );
+}
+
+function ElevenVoicePick({ value, gender, onChange }: { value?: string; gender: string; onChange: (id?: string) => void }) {
+  const [voices, setVoices] = useState<ElevenVoice[] | null>(null);
+  useEffect(() => { elevenVoices().then(setVoices).catch(() => setVoices([])); }, []);
+  if (!voices?.length) {
+    return <input placeholder={voices ? 'Voice ID (add key to list voices)' : 'Loading…'} value={value ?? ''} onChange={(e) => onChange(e.target.value.trim() || undefined)} />;
+  }
+  const sorted = [...voices].sort((a, b) => Number((b.labels?.gender ?? '') === gender) - Number((a.labels?.gender ?? '') === gender));
+  return (
+    <select value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)}>
+      <option value="">Auto</option>
+      {sorted.map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name}{v.labels?.gender ? ` (${v.labels.gender}${v.labels.age ? ', ' + v.labels.age : ''})` : ''}</option>)}
+    </select>
   );
 }

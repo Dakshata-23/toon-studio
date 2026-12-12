@@ -17,21 +17,67 @@ export const BACKGROUNDS: { id: BackgroundId; label: string }[] = [
 ];
 
 const cache = new Map<string, HTMLCanvasElement>();
-const images = new Map<string, HTMLImageElement>();
+const images = new Map<string, CanvasImageSource & { width: number; height: number }>();
 
-export async function loadImage(id: string): Promise<void> {
-  if (images.has(id)) return;
-  const blob = await getBlob(id);
-  if (!blob) return;
-  const img = new Image();
-  img.src = URL.createObjectURL(blob);
-  await img.decode().catch(() => undefined);
-  images.set(id, img);
-  cache.delete('custom:' + id);
+// Loaded picture (background or outfit), or undefined until loadImage finishes
+export const getImage = (id: string) => images.get(id);
+
+// Crops solid dark or light bars that are baked into an uploaded picture (letterboxed screenshots etc.)
+function trimBars(img: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (!w || !h) return img;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, w, h).data;
+  const lum = (x: number, y: number) => { const i = (y * w + x) * 4; return (d[i] + d[i + 1] + d[i + 2]) / 3; };
+  const ref = lum(0, Math.floor(h / 2));
+  if (ref > 20 && ref < 235) return img;
+  const flatCol = (x: number) => { for (let y = 0; y < h; y += 4) if (Math.abs(lum(x, y) - ref) > 14) return false; return true; };
+  const flatRow = (y: number) => { for (let x = 0; x < w; x += 4) if (Math.abs(lum(x, y) - ref) > 14) return false; return true; };
+  let l = 0, r = w - 1, t = 0, b = h - 1;
+  while (l < r && flatCol(l)) l++;
+  while (r > l && flatCol(r)) r--;
+  while (t < b && flatRow(t)) t++;
+  while (b > t && flatRow(b)) b--;
+  if (l < 4 && w - 1 - r < 4 && t < 4 && h - 1 - b < 4) return img;
+  if (r - l < w * 0.3 || b - t < h * 0.3) return img;
+  const out = document.createElement('canvas');
+  out.width = r - l + 1; out.height = b - t + 1;
+  out.getContext('2d')!.drawImage(c, l, t, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
 }
 
-export function drawBackground(ctx: CanvasRenderingContext2D, id: BackgroundId, customImageId?: string) {
-  const key = id === 'custom' ? 'custom:' + (customImageId ?? '') : id;
+export const PHOTOS: { url: string; label: string }[] = [
+  { url: '/backgrounds/school-gate.jpg', label: 'School gate' },
+  { url: '/backgrounds/classroom.jpg', label: 'Classroom' },
+  { url: '/backgrounds/hallway.jpg', label: 'Corridor' },
+  { url: '/backgrounds/canteen.jpg', label: 'Canteen' },
+  { url: '/backgrounds/library.jpg', label: 'Library' },
+  { url: '/backgrounds/playground.jpg', label: 'Playground' },
+  { url: '/backgrounds/science-lab.jpg', label: 'Science room' },
+  { url: '/backgrounds/auditorium.jpg', label: 'Auditorium' },
+];
+
+// id is either an uploaded image's blob id or a bundled photo URL
+export async function loadImage(id: string): Promise<void> {
+  if (images.has(id)) return;
+  const img = new Image();
+  if (id.startsWith('/') || id.startsWith('http')) img.src = id;
+  else {
+    const blob = await getBlob(id);
+    if (!blob) return;
+    img.src = URL.createObjectURL(blob);
+  }
+  await img.decode().catch(() => undefined);
+  const uploaded = !(id.startsWith('/') || id.startsWith('http'));
+  images.set(id, uploaded ? trimBars(img) : img);
+  for (const k of [...cache.keys()]) if (k.includes(':' + id)) cache.delete(k);
+}
+
+export function drawBackground(ctx: CanvasRenderingContext2D, id: BackgroundId, customImageId?: string, fit: 'fill' | 'fit' = 'fill') {
+  const key = id === 'custom' ? fit + ':' + (customImageId ?? '') : id;
   let c = cache.get(key);
   if (!c) {
     if (id === 'custom' && (!customImageId || !images.has(customImageId))) {
@@ -40,7 +86,7 @@ export function drawBackground(ctx: CanvasRenderingContext2D, id: BackgroundId, 
     }
     c = document.createElement('canvas');
     c.width = W; c.height = H;
-    paint(c.getContext('2d')!, id, customImageId);
+    paint(c.getContext('2d')!, id, customImageId, fit);
     cache.set(key, c);
   }
   ctx.drawImage(c, 0, 0);
@@ -90,7 +136,7 @@ function windowFrame(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   ctx.fillRect(x, y + h / 2 - 5, w, 10);
 }
 
-function paint(ctx: CanvasRenderingContext2D, id: BackgroundId, customImageId?: string) {
+function paint(ctx: CanvasRenderingContext2D, id: BackgroundId, customImageId?: string, fit: 'fill' | 'fit' = 'fill') {
   switch (id) {
     case 'park': {
       sky(ctx, '#7cc8ff', '#d9f2ff');
@@ -230,9 +276,17 @@ function paint(ctx: CanvasRenderingContext2D, id: BackgroundId, customImageId?: 
     case 'custom': {
       const img = customImageId ? images.get(customImageId) : undefined;
       if (!img) return;
-      const s = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-      const w = img.naturalWidth * s, h = img.naturalHeight * s;
-      ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+      const cover = Math.max(W / img.width, H / img.height);
+      const cw = img.width * cover, chh = img.height * cover;
+      if (fit === 'fit') {
+        // blurred fill behind the whole picture
+        ctx.filter = 'blur(28px) brightness(0.6)';
+        ctx.drawImage(img, (W - cw) / 2 - 40, (H - chh) / 2 - 40, cw + 80, chh + 80);
+        ctx.filter = 'none';
+        const s = Math.min(W / img.width, H / img.height);
+        const w = img.width * s, h = img.height * s;
+        ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+      } else ctx.drawImage(img, (W - cw) / 2, (H - chh) / 2, cw, chh);
       break;
     }
   }

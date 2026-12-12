@@ -1,4 +1,6 @@
-import type { Actor, CharacterDef, Expression, Pose, Project, Scene } from '../types';
+import type { Actor, CharacterDef, Expression, LineEffect, Pose, Project, Scene } from '../types';
+import { drawFx } from './fx';
+import { stripTags } from './eleven';
 import { drawCharacter, easeInOut, type PoseState, CHARACTER_HEIGHT } from './character';
 import { drawBackground, GROUND_Y, H, W } from './backgrounds';
 import { ENV_RATE } from './audio';
@@ -12,6 +14,7 @@ export interface ActorFrame {
   facing: 1 | -1;
   scale: number;
   visible: boolean;
+  alpha: number;
   state: PoseState;
   phase: number;
 }
@@ -25,6 +28,9 @@ export interface Frame {
   actors: ActorFrame[];
   camera: Camera;
   subtitle?: { name: string; text: string };
+  effect?: LineEffect;
+  lt: number; // seconds into the current line
+  fade: number; // 0..1 black overlay for scene transitions
 }
 
 const WIDE: Camera = { zoom: 1, cx: W / 2, cy: H / 2 };
@@ -42,9 +48,8 @@ function blinkAt(t: number, phase: number) {
   return (t + phase) % period < 0.12;
 }
 
-function speakerCamera(af: ActorFrame | undefined): Camera {
+function speakerCamera(af: ActorFrame | undefined, zoom = 1.6): Camera {
   if (!af || !af.visible) return WIDE;
-  const zoom = 1.6;
   const cx = Math.max(W / 2 / zoom, Math.min(W - W / 2 / zoom, af.x));
   const cy = Math.max(H / 2 / zoom, Math.min(H - H / 2 / zoom, af.y - 250 * af.scale));
   return { zoom, cx, cy };
@@ -71,7 +76,8 @@ export function computeFrame(p: Project, tl: Timeline | null, t: number, layoutS
     if (!ch) continue;
     const phase = phaseOf(actor.id);
     const firstMotion = scene.lines.find((l) => l.actorId === actor.id && l.motion !== 'none' && l.motion !== 'jump' && l.motion !== 'shake');
-    let visible = layout || !(firstMotion && (firstMotion.motion === 'enterLeft' || firstMotion.motion === 'enterRight'));
+    let visible = layout || !(firstMotion && (firstMotion.motion === 'enterLeft' || firstMotion.motion === 'enterRight' || firstMotion.motion === 'appear'));
+    let alpha = 1;
     let expression: Expression = 'neutral';
     let pose: Pose = 'idle', prevPose: Pose = 'idle';
     let facing = actor.facing;
@@ -98,6 +104,14 @@ export function computeFrame(p: Project, tl: Timeline | null, t: number, layoutS
           y -= Math.abs(Math.sin(lt * 14)) * 10;
         }
       }
+      if (m === 'appear') {
+        visible = true;
+        alpha = current ? Math.min(1, lt / 0.12) : 1;
+      }
+      if (m === 'vanish') {
+        if (!current) visible = false;
+        else if (lt >= seg!.exitStart) alpha = Math.max(0, 1 - (lt - seg!.exitStart) / 0.6);
+      }
       if (m === 'exitLeft' || m === 'exitRight') {
         const seg2 = current ? seg! : undefined;
         if (!current) visible = false;
@@ -123,7 +137,7 @@ export function computeFrame(p: Project, tl: Timeline | null, t: number, layoutS
       }
     }
     frames.push({
-      actor, ch, x, y, facing, scale: actor.scale, visible, phase,
+      actor, ch, x, y, facing, scale: actor.scale * (ch.size ?? 1), visible, alpha: layout ? 1 : alpha, phase,
       state: { expression, pose, prevPose, poseBlend, mouth, talking, blink: blinkAt(t, phase) },
     });
   }
@@ -133,14 +147,26 @@ export function computeFrame(p: Project, tl: Timeline | null, t: number, layoutS
   if (curLine >= 0) {
     const line = scene.lines[curLine];
     const speaker = frames.find((f) => f.actor.id === line.actorId);
-    if (line.text.trim() && speaker) subtitle = { name: speaker.ch.name, text: line.text };
+    const shown = stripTags(line.text);
+    if (shown && speaker) subtitle = { name: speaker.ch.name, text: shown };
     if (scene.camera === 'speaker') {
       const target = speakerCamera(speaker);
       const prev = curLine > 0 ? speakerCamera(frames.find((f) => f.actor.id === scene.lines[curLine - 1].actorId)) : target;
       camera = lerpCam(prev, target, easeInOut(lt / CAM_BLEND));
     }
+    if (line.effect === 'zoom' && speaker) {
+      const close = speakerCamera(speaker, 2.1);
+      camera = lerpCam(camera, close, easeInOut(lt / 0.25));
+    }
   }
-  return { scene, sceneIndex, segment: seg, actors: frames, camera, subtitle };
+  let fade = 0;
+  if (tl && !layout && p.transitions) {
+    const s0 = tl.sceneStarts[sceneIndex] ?? 0, s1 = tl.sceneStarts[sceneIndex + 1] ?? tl.total;
+    const edge = Math.min(t - s0, s1 - t);
+    fade = Math.max(0, Math.min(1, 1 - edge / 0.6));
+  }
+  const effect = curLine >= 0 ? scene.lines[curLine].effect : undefined;
+  return { scene, sceneIndex, segment: seg, actors: frames, camera, subtitle, effect, lt, fade };
 }
 
 export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, t: number, opts: { subtitles: boolean; selectedActorId?: string }) {
@@ -150,10 +176,11 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, t: number, op
   ctx.translate(W / 2, H / 2);
   ctx.scale(zoom, zoom);
   ctx.translate(-cx, -cy);
-  drawBackground(ctx, f.scene.background, f.scene.customImageId);
+  drawBackground(ctx, f.scene.background, f.scene.customImageId ?? f.scene.imageUrl, f.scene.imageFit);
   for (const a of f.actors) {
     if (!a.visible) continue;
     ctx.save();
+    ctx.globalAlpha = a.alpha;
     ctx.translate(a.x, a.y);
     ctx.scale(a.facing * a.scale, a.scale);
     drawCharacter(ctx, a.ch, a.state, t, a.phase);
@@ -168,7 +195,8 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, t: number, op
     }
   }
   ctx.restore();
-  if (opts.subtitles && f.subtitle) drawSubtitle(ctx, f.subtitle.name, f.subtitle.text);
+  drawFx(ctx, f.scene.fx, t, f.effect, f.lt, f.fade);
+  if (opts.subtitles && f.subtitle && f.fade < 0.9) drawSubtitle(ctx, f.subtitle.name, f.subtitle.text);
 }
 
 function drawSubtitle(ctx: CanvasRenderingContext2D, name: string, text: string) {

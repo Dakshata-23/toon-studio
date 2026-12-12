@@ -1,10 +1,23 @@
-export type Expression = 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised' | 'wink' | 'sleepy' | 'smirk';
-export type Pose = 'idle' | 'wave' | 'hips' | 'point' | 'cheer' | 'think' | 'shrug' | 'cross';
-export type Motion = 'none' | 'enterLeft' | 'enterRight' | 'exitLeft' | 'exitRight' | 'jump' | 'shake' | 'turn';
+export type Expression = 'neutral' | 'happy' | 'sad' | 'angry' | 'surprised' | 'wink' | 'sleepy' | 'smirk' | 'scared';
+export type Pose = 'idle' | 'wave' | 'hips' | 'point' | 'cheer' | 'think' | 'shrug' | 'cross' | 'afraid';
+export type Motion = 'none' | 'enterLeft' | 'enterRight' | 'exitLeft' | 'exitRight' | 'jump' | 'shake' | 'turn' | 'appear' | 'vanish';
 export type HairStyle = 'short' | 'long' | 'spiky' | 'bun' | 'curly' | 'bald';
 export type LowerWear = 'pants' | 'shorts' | 'skirt';
 export type Accessory = 'none' | 'glasses' | 'cap' | 'bow';
-export type VoiceKind = 'cartoon' | 'natural' | 'babble' | 'tts' | 'clip';
+export type VoiceKind = 'eleven' | 'cartoon' | 'natural' | 'babble' | 'tts' | 'clip';
+export type CharacterKind = 'human' | 'ghost';
+export type LineEffect = 'none' | 'lightning' | 'blackout' | 'zoom' | 'flicker';
+export type Tint = 'none' | 'night' | 'green' | 'red' | 'sepia';
+
+export interface SceneFx {
+  darkness: number; // 0..1
+  tint: Tint;
+  vignette: number; // 0..1
+  flicker: boolean;
+  fog: boolean;
+  rain: boolean;
+  grain: boolean;
+}
 export type Gender = 'male' | 'female';
 export type ClipEffect = 'none' | 'cartoon' | 'high' | 'deep' | 'robot';
 export type CameraMode = 'wide' | 'speaker';
@@ -23,7 +36,19 @@ export interface CharacterDef {
   voicePitch: number;
   gender?: Gender;
   naturalVoice?: string;
+  kind?: CharacterKind;
+  elevenVoiceId?: string;
+  items?: OutfitItem[];
+  facialHair?: FacialHair;
+  size?: number; // 1 = adult height; kids about 0.82
 }
+
+export type FacialHair = 'none' | 'mustache' | 'beard';
+
+export interface Asset { id: string; kind: 'image' | 'outfit' | 'sound' | 'character'; name: string; createdAt: number }
+
+// An uploaded picture worn by a character; x/y in character units (feet at 0,0; head centre about 0,-318)
+export interface OutfitItem { id: string; assetId: string; part: 'body' | 'head'; x: number; y: number; scale: number; rot: number }
 
 export interface Actor {
   id: string;
@@ -43,6 +68,8 @@ export interface Line {
   voice: VoiceKind;
   clipId?: string;
   clipEffect?: ClipEffect;
+  sfx?: string; // file name in /sfx, played when the line starts
+  effect?: LineEffect;
   pauseAfter: number;
 }
 
@@ -51,15 +78,22 @@ export interface Scene {
   name: string;
   background: BackgroundId;
   customImageId?: string;
+  imageUrl?: string; // bundled photo under /backgrounds, used when background is 'custom'
   camera: CameraMode;
   actors: Actor[];
   lines: Line[];
+  fx?: SceneFx;
+  ambience?: string; // looping file in /sfx
+  ambienceVolume?: number;
+  imageFit?: 'fill' | 'fit';
 }
 
 export interface Project {
   id: string;
   title: string;
   subtitles: boolean;
+  transitions?: boolean; // fade through black between scenes
+  elevenModel?: string;
   characters: CharacterDef[];
   scenes: Scene[];
   updatedAt: number;

@@ -1,4 +1,5 @@
-import type { ClipEffect, Expression, Line, Motion, Pose, Project, Scene, VoiceKind } from '../types';
+import type { ClipEffect, Expression, Line, LineEffect, Motion, Pose, Project, Scene, VoiceKind } from '../types';
+import { SoundSelect } from './Library';
 import { CharacterThumb } from './Thumbs';
 import { VoiceRecorder } from './VoiceRecorder';
 import { newLine } from '../sample';
@@ -6,15 +7,22 @@ import { newLine } from '../sample';
 const EXPRESSIONS: { id: Expression; emoji: string }[] = [
   { id: 'neutral', emoji: '😐' }, { id: 'happy', emoji: '😄' }, { id: 'sad', emoji: '😢' }, { id: 'angry', emoji: '😠' },
   { id: 'surprised', emoji: '😲' }, { id: 'wink', emoji: '😉' }, { id: 'smirk', emoji: '😏' }, { id: 'sleepy', emoji: '😪' },
+  { id: 'scared', emoji: '😨' },
 ];
 const POSES: { id: Pose; label: string }[] = [
   { id: 'idle', label: 'Stand' }, { id: 'wave', label: 'Wave' }, { id: 'point', label: 'Point' }, { id: 'hips', label: 'Hands on hips' },
   { id: 'cheer', label: 'Cheer' }, { id: 'think', label: 'Think' }, { id: 'shrug', label: 'Shrug' }, { id: 'cross', label: 'Arms crossed' },
+  { id: 'afraid', label: 'Afraid (trembling)' },
+];
+const LINE_EFFECTS: { id: LineEffect; label: string }[] = [
+  { id: 'none', label: 'None' }, { id: 'lightning', label: '⚡ Lightning flash' }, { id: 'flicker', label: '💡 Lights flicker' },
+  { id: 'zoom', label: '🎥 Sudden zoom on speaker' }, { id: 'blackout', label: '⬛ Fade to black' },
 ];
 const MOTIONS: { id: Motion; label: string }[] = [
   { id: 'none', label: 'No motion' }, { id: 'enterLeft', label: 'Walk in from left' }, { id: 'enterRight', label: 'Walk in from right' },
   { id: 'exitLeft', label: 'Walk out left' }, { id: 'exitRight', label: 'Walk out right' }, { id: 'jump', label: 'Jump' },
   { id: 'shake', label: 'Shake' }, { id: 'turn', label: 'Turn around' },
+  { id: 'appear', label: 'Appear suddenly' }, { id: 'vanish', label: 'Fade away' },
 ];
 const EFFECTS: { id: ClipEffect; label: string; title: string }[] = [
   { id: 'cartoon', label: '🎭 Cartoon', title: "Pitch from this character's Cartoon voice pitch in Cast" },
@@ -25,6 +33,7 @@ const EFFECTS: { id: ClipEffect; label: string; title: string }[] = [
 ];
 
 const VOICES: { id: VoiceKind; label: string; title: string }[] = [
+  { id: 'eleven', label: 'ElevenLabs', title: 'Studio-quality voice in Hindi, English and more, from your ElevenLabs account (included in export)' },
   { id: 'cartoon', label: 'Cartoon', title: "Speaks the words in a cartoon character voice; pitch set per character in Cast (included in export)" },
   { id: 'natural', label: 'Real voice', title: "Natural male/female English voice from the character's Cast settings (included in export)" },
   { id: 'tts', label: 'Device voice', title: 'Voices installed on this device, incl. Hindi; preview only' },
@@ -120,6 +129,18 @@ export function DialoguePanel({ project, scene, selectedLineId, onSelectLine, up
                       <input type="number" min={0} max={10} step={0.1} value={line.pauseAfter} onChange={(e) => editLine(line.id, (l) => { l.pauseAfter = Number(e.target.value) || 0; })} />
                     </div>
                   </div>
+                  <div className="field-row">
+                    <div className="field">
+                      <label>Sound effect</label>
+                      <SoundSelect value={line.sfx} onChange={(v) => editLine(line.id, (l) => { l.sfx = v; })} />
+                    </div>
+                    <div className="field">
+                      <label>Screen effect</label>
+                      <select value={line.effect ?? 'none'} onChange={(e) => editLine(line.id, (l) => { l.effect = e.target.value as LineEffect; })}>
+                        {LINE_EFFECTS.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+                      </select>
+                    </div>
+                  </div>
                   <div className="field">
                     <label>Voice</label>
                     <div className="chips">
@@ -140,6 +161,7 @@ export function DialoguePanel({ project, scene, selectedLineId, onSelectLine, up
                         <p className="hint">Works for any language, including Hindi. Press ▶ on the line to hear it with the effect; it's included in the export.</p>
                       </>
                     )}
+                    {line.voice === 'eleven' && <p className="hint">Write in any language (Hindi in Devanagari works best). Tags like [whispers], [scared] or [laughs] change the delivery. Generate the voices with the ElevenLabs button at the top; each line is then saved and costs nothing to replay.</p>}
                     {line.voice === 'cartoon' && <p className="hint">The character's voice, pitched up or down like a cartoon. Change the pitch per character in Cast. English only. Each voice downloads once (~60 MB), then works offline.</p>}
                     {line.voice === 'natural' && <p className="hint">English only. The first use of each voice downloads it once (~60 MB); after that it works offline.</p>}
                     {line.voice === 'tts' && <p className="hint">Uses the voices installed on this device (Hindi works if a Hindi voice is installed). Browsers can't record these, so the exported video uses gibberish sounds for this line.</p>}

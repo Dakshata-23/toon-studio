@@ -190,7 +190,7 @@ h3 { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
 .modal-bg { position: fixed; inset: 0; background: rgba(8, 6, 14, 0.7); display: grid; place-items: center; z-index: 10; }
 .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; width: min(560px, 92vw); display: flex; flex-direction: column; gap: 14px; }
 .row { display: flex; align-items: center; }
-.row.gap { gap: 10px; }
+.row.gap { gap: 10px; flex-wrap: wrap; }
 .row.end { justify-content: flex-end; }
 .project-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
 .project-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 2px solid transparent; cursor: pointer; }
@@ -210,3 +210,36 @@ h3 { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
 
 .voice-state { font-size: 12px; color: var(--accent-2); white-space: nowrap; }
 .voice-state.err { color: var(--danger); }
+.bg-btn.photo { background-size: cover; background-position: center; min-height: 54px; display: flex; align-items: flex-end; }
+
+.btn.eleven { background: #2a1d3a; border-color: #7c5cff; }
+.modal .err, .err { color: #ff7a7a; }
+.modal code { background: #0004; padding: 1px 5px; border-radius: 4px; }
+
+.bg-btn.upload { position: relative; overflow: hidden; cursor: pointer; padding: 0; }
+.bg-btn.upload .asset-thumb { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; }
+.upload-name { position: absolute; left: 4px; bottom: 3px; right: 26px; font-size: 11px; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upload-del { position: absolute; top: 2px; right: 2px; }
+.upload-del .icon-btn { background: #000a; }
+.confirm { display: inline-flex; gap: 4px; }
+.asset-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.asset-thumb { display: inline-block; width: 44px; height: 30px; border-radius: 4px; background: #0003 center / cover no-repeat; flex: none; }
+.outfit-editor { display: flex; flex-direction: column; gap: 8px; }
+.outfit-canvas { align-self: center; border-radius: 10px; touch-action: none; cursor: grab;
+  background: repeating-conic-gradient(#2a2440 0% 25%, #241f37 0% 50%) 0 0 / 20px 20px; }
+.outfit-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.outfit-pick { aspect-ratio: 1; border-radius: 8px; border: 1px solid #ffffff22; cursor: pointer;
+  background: repeating-conic-gradient(#2a2440 0% 25%, #241f37 0% 50%) 0 0 / 12px 12px; background-size: contain; background-repeat: no-repeat; background-position: center; }
+.outfit-pick:hover { border-color: #7c5cff; }
+
+.modal.wide { width: min(980px, 94vw); max-height: 92vh; overflow: auto; }
+.maker-body { display: flex; gap: 20px; }
+.maker-preview { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px; background: #ffffff08; border-radius: 12px; height: fit-content; }
+.maker-controls { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #ffffff30; cursor: pointer; padding: 0; }
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px #7c5cff; }
+.swatch.custom { display: grid; place-items: center; background: #ffffff14; font-size: 14px; position: relative; overflow: hidden; }
+.swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.add-btn.saved { position: relative; cursor: pointer; }
+.saved-del { position: absolute; top: 0; right: 0; }

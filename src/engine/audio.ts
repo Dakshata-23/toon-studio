@@ -196,3 +196,54 @@ export function robotize(buf: AudioBuffer): AudioBuffer {
   robotCache.set(buf, out);
   return out;
 }
+
+const ghostCache = new WeakMap<AudioBuffer, AudioBuffer>();
+
+// Ghost voice: slightly lower pitch plus a long, hollow reverb tail (Schroeder comb + allpass)
+export function ghostify(buf: AudioBuffer): AudioBuffer {
+  const hit = ghostCache.get(buf);
+  if (hit) return hit;
+  const dry = pitchShift(buf, 0.9).getChannelData(0);
+  const sr = buf.sampleRate, tail = Math.floor(sr * 1.4);
+  const n = dry.length + tail;
+  const wet = new Float32Array(n);
+  for (const [ms, fb] of [[29.7, 0.78], [37.1, 0.76], [41.1, 0.74], [43.7, 0.72]] as const) {
+    const d = Math.floor((ms / 1000) * sr);
+    const line = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = i < dry.length ? dry[i] : 0;
+      line[i] = x + (i >= d ? fb * line[i - d] : 0);
+      wet[i] += line[i] * 0.25;
+    }
+  }
+  for (const ms of [5, 1.7]) {
+    const d = Math.floor((ms / 1000) * sr), g = 0.7;
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = -g * wet[i] + (i >= d ? wet[i - d] + g * out[i - d] : 0);
+    wet.set(out);
+  }
+  const res = audioCtx().createBuffer(1, n, sr);
+  const y = res.getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < n; i++) { y[i] = (i < dry.length ? dry[i] * 0.75 : 0) + wet[i] * 0.45; peak = Math.max(peak, Math.abs(y[i])); }
+  if (peak > 0.98) for (let i = 0; i < n; i++) y[i] *= 0.98 / peak;
+  ghostCache.set(buf, res);
+  return res;
+}
+
+const sfxCache = new Map<string, Promise<AudioBuffer | null>>();
+
+export const USER_SOUND = 'u:';
+
+// Loads a built-in sound from /sfx, or an uploaded one ('u:<asset id>'); decoded once
+export function sfxBuffer(name: string): Promise<AudioBuffer | null> {
+  let p = sfxCache.get(name);
+  if (!p) {
+    const bytes = name.startsWith(USER_SOUND)
+      ? getBlob(name.slice(USER_SOUND.length)).then((b) => (b ? b.arrayBuffer() : Promise.reject()))
+      : fetch('/sfx/' + name).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()));
+    p = bytes.then((a) => audioCtx().decodeAudioData(a)).catch(() => null);
+    sfxCache.set(name, p);
+  }
+  return p;
+}

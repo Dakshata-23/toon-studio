@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
 import type { Project } from '../types';
-import { deleteProject, listProjects } from '../store';
+import { deleteExport, deleteProject, downloadBlob, getExport, listProjects } from '../store';
 
-export function ProjectsModal({ currentId, onOpen, onNew, onSample, onClose }: {
-  currentId: string; onOpen: (p: Project) => void; onNew: () => void; onSample: () => void; onClose: () => void;
+export function ProjectsModal({ currentId, onOpen, onNew, onSample, onStory, onHorror, onClose }: {
+  currentId: string; onOpen: (p: Project) => void; onNew: () => void; onSample: () => void; onStory: () => void; onHorror: () => void; onClose: () => void;
 }) {
   const [items, setItems] = useState<Project[]>([]);
-  const refresh = () => listProjects().then((l) => setItems(l.sort((a, b) => b.updatedAt - a.updatedAt)));
+  const [videos, setVideos] = useState<Record<string, Blob>>({});
+  const refresh = () => listProjects().then(async (l) => {
+    setItems(l.sort((a, b) => b.updatedAt - a.updatedAt));
+    const found: Record<string, Blob> = {};
+    for (const p of l) { const b = await getExport(p.id); if (b) found[p.id] = b; }
+    setVideos(found);
+  });
   useEffect(() => { refresh(); }, []);
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -15,6 +21,8 @@ export function ProjectsModal({ currentId, onOpen, onNew, onSample, onClose }: {
         <div className="row gap">
           <button className="btn primary" onClick={onNew}>+ Blank story</button>
           <button className="btn" onClick={onSample}>+ Example story</button>
+          <button className="btn" onClick={onStory}>+ The Volcano Disaster (5 min)</button>
+          <button className="btn" onClick={onHorror}>+ आख़िरी बेंच – Hindi horror (5 min)</button>
         </div>
         <div className="project-list">
           {items.map((p) => (
@@ -23,7 +31,8 @@ export function ProjectsModal({ currentId, onOpen, onNew, onSample, onClose }: {
                 <strong>{p.title || 'Untitled'}</strong>
                 <span className="hint">{p.scenes.length} scenes · {new Date(p.updatedAt).toLocaleString()}</span>
               </div>
-              {p.id !== currentId && <button className="icon-btn danger" title="Delete" onClick={async () => { await deleteProject(p.id); refresh(); }}>✕</button>}
+              {videos[p.id] && <button className="btn small" title="Download the last exported video of this story" onClick={() => downloadBlob(videos[p.id], p.title)}>⬇ Video ({Math.round(videos[p.id].size / 1048576)} MB)</button>}
+              {p.id !== currentId && <button className="icon-btn danger" title="Delete" onClick={async () => { await deleteProject(p.id); await deleteExport(p.id); refresh(); }}>✕</button>}
             </div>
           ))}
         </div>
@@ -33,8 +42,8 @@ export function ProjectsModal({ currentId, onOpen, onNew, onSample, onClose }: {
   );
 }
 
-export function ExportModal({ progress, result, error, title, onClose }: {
-  progress: number; result?: { url: string; ext: string }; error?: string; title: string; onClose: () => void;
+export function ExportModal({ progress, result, error, onDownload, onClose }: {
+  progress: number; result?: { url: string; ext: string }; error?: string; title: string; onDownload: () => void; onClose: () => void;
 }) {
   return (
     <div className="modal-bg">
@@ -43,8 +52,9 @@ export function ExportModal({ progress, result, error, title, onClose }: {
         {error ? <p className="hint err">{error}</p> : result ? (
           <>
             <video src={result.url} controls className="export-preview" />
+            <p className="hint">The video was sent to your Downloads folder. It's also kept under My stories (⬇ Video) so you can download it again later.</p>
             <div className="row gap">
-              <a className="btn primary" href={result.url} download={`${title || 'story'}.${result.ext}`}>Download .{result.ext}</a>
+              <button className="btn primary" onClick={onDownload}>Download again (.{result.ext})</button>
               <button className="btn ghost" onClick={onClose}>Close</button>
             </div>
           </>

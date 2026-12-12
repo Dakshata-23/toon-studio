@@ -1,3 +1,4 @@
+import { getImage } from './backgrounds';
 import type { CharacterDef, Expression, Pose } from '../types';
 
 export interface PoseState {
@@ -23,6 +24,7 @@ const ARM_POSES: Record<Pose, (t: number) => number[]> = {
   think: () => [-10, -5, 12, -165],
   shrug: () => [-50, -115, 50, 115],
   cross: () => [15, 85, -15, -85],
+  afraid: (t) => [-20, 160 + Math.sin(t * 31) * 4, 70, -150 + Math.sin(t * 29) * 4],
 };
 
 export function armAngles(st: PoseState, t: number): number[] {
@@ -58,6 +60,38 @@ function arm(ctx: CanvasRenderingContext2D, sx: number, sy: number, up: number, 
   ctx.strokeStyle = OUTLINE;
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(hx, hy, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
+// Long ragged dress that fades out instead of feet
+function ghostDress(ctx: CanvasRenderingContext2D, ch: CharacterDef, t: number) {
+  const g = ctx.createLinearGradient(0, -130, 0, 10);
+  g.addColorStop(0, ch.lower);
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(-50, -130); ctx.lineTo(50, -130);
+  ctx.lineTo(70, 0);
+  for (let i = 1; i <= 8; i++) ctx.lineTo(70 - i * 17.5, (i % 2 ? -22 : 4) + Math.sin(t * 4 + i) * 5);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Long hair hanging down over both sides of the face
+function ghostHair(ctx: CanvasRenderingContext2D, ch: CharacterDef, t: number) {
+  ctx.fillStyle = ch.hair;
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, -326, 79, Math.PI * 1.05, Math.PI * 1.95); ctx.lineTo(10, -350); ctx.closePath(); ctx.fill();
+  for (const side of [-1, 1]) {
+    const sway = Math.sin(t * 1.3 + side) * 4;
+    ctx.beginPath();
+    ctx.moveTo(side * 80, -330);
+    ctx.quadraticCurveTo(side * 86, -250, side * 70 + sway, -150);
+    ctx.lineTo(side * 48 + sway, -160);
+    ctx.quadraticCurveTo(side * 40, -260, side * 24, -352);
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 function legs(ctx: CanvasRenderingContext2D, ch: CharacterDef) {
@@ -137,6 +171,35 @@ function hairFront(ctx: CanvasRenderingContext2D, ch: CharacterDef) {
   ctx.fill(); ctx.stroke();
 }
 
+// Beard hugs the jaw below the mouth; drawn before the face so the mouth stays visible
+function beard(ctx: CanvasRenderingContext2D, ch: CharacterDef) {
+  ctx.fillStyle = ch.hair;
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, -318, 76, Math.PI * 0.08, Math.PI * 0.92);
+  ctx.quadraticCurveTo(-40, -226, 0, -222);
+  ctx.quadraticCurveTo(40, -226, 76 * Math.cos(Math.PI * 0.08), -318 + 76 * Math.sin(Math.PI * 0.08));
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = ch.skin;
+  ctx.beginPath(); ctx.ellipse(4, -278, 26, 16, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function mustache(ctx: CanvasRenderingContext2D, ch: CharacterDef, fx: number) {
+  ctx.fillStyle = ch.hair;
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 2.5;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(fx + 2, -291);
+    ctx.quadraticCurveTo(fx + 2 + side * 16, -299, fx + 2 + side * 30, -286);
+    ctx.quadraticCurveTo(fx + 2 + side * 16, -285, fx + 2, -284);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+}
+
 function accessory(ctx: CanvasRenderingContext2D, ch: CharacterDef, fx: number) {
   ctx.strokeStyle = OUTLINE;
   ctx.lineWidth = 3;
@@ -156,7 +219,9 @@ function accessory(ctx: CanvasRenderingContext2D, ch: CharacterDef, fx: number) 
   }
 }
 
-function eye(ctx: CanvasRenderingContext2D, ex: number, ey: number, kind: 'open' | 'closed' | 'happy' | 'big' | 'half', skin: string) {
+type EyeKind = 'open' | 'closed' | 'happy' | 'big' | 'half' | 'tiny' | 'hollow';
+
+function eye(ctx: CanvasRenderingContext2D, ex: number, ey: number, kind: EyeKind, skin: string) {
   ctx.strokeStyle = OUTLINE;
   ctx.lineWidth = 4;
   ctx.lineCap = 'round';
@@ -168,12 +233,22 @@ function eye(ctx: CanvasRenderingContext2D, ex: number, ey: number, kind: 'open'
     ctx.beginPath(); ctx.moveTo(ex - 13, ey + 5); ctx.quadraticCurveTo(ex, ey - 12, ex + 13, ey + 5); ctx.stroke();
     return;
   }
-  const rx = kind === 'big' ? 16 : 13, ry = kind === 'big' ? 21 : 17;
+  if (kind === 'hollow') {
+    ctx.fillStyle = '#05050a';
+    ctx.beginPath(); ctx.ellipse(ex, ey + 2, 15, 19, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = '#cfe8ff'; ctx.shadowBlur = 12;
+    ctx.fillStyle = '#e8f6ff';
+    ctx.beginPath(); ctx.arc(ex + 1, ey + 3, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    return;
+  }
+  const big = kind === 'big' || kind === 'tiny';
+  const rx = big ? 16 : 13, ry = big ? 21 : 17;
   ctx.fillStyle = '#fff';
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.fillStyle = OUTLINE;
-  ctx.beginPath(); ctx.arc(ex + 3, ey + 2, kind === 'big' ? 5.5 : 7.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(ex + 3, ey + 2, kind === 'tiny' ? 3.5 : kind === 'big' ? 5.5 : 7.5, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#fff';
   ctx.beginPath(); ctx.arc(ex + 5, ey - 1, 2.4, 0, Math.PI * 2); ctx.fill();
   if (kind === 'half') {
@@ -198,7 +273,6 @@ function face(ctx: CanvasRenderingContext2D, ch: CharacterDef, st: PoseState, fx
   const lx = fx - 26, rx = fx + 26, ey = -322;
   const browColor = shade(ch.hair, -0.15);
 
-  type EyeKind = 'open' | 'closed' | 'happy' | 'big' | 'half';
   let le: EyeKind = 'open', re: EyeKind = 'open';
   let browY = -348, drop = 0, rightBrowExtra = 0;
   if (e === 'happy') { le = re = 'happy'; browY = -352; }
@@ -208,15 +282,17 @@ function face(ctx: CanvasRenderingContext2D, ch: CharacterDef, st: PoseState, fx
   if (e === 'wink') { re = 'happy'; }
   if (e === 'sleepy') { le = re = 'half'; browY = -344; }
   if (e === 'smirk') { rightBrowExtra = -7; }
-  if (st.blink && le !== 'happy') le = 'closed';
-  if (st.blink && re !== 'happy') re = 'closed';
+  if (e === 'scared') { le = re = 'tiny'; browY = -360; drop = -9; }
+  if (ch.kind === 'ghost') { le = re = 'hollow'; browY = -350; drop = 6; }
+  if (st.blink && le !== 'happy' && le !== 'hollow') le = 'closed';
+  if (st.blink && re !== 'happy' && re !== 'hollow') re = 'closed';
 
   eye(ctx, lx, ey, le, ch.skin);
   eye(ctx, rx, ey, re, ch.skin);
   brow(ctx, lx, -1, browY, drop, browColor);
   brow(ctx, rx, 1, browY + rightBrowExtra, drop, browColor);
 
-  ctx.fillStyle = 'rgba(255,110,130,0.28)';
+  ctx.fillStyle = ch.kind === 'ghost' ? 'rgba(120,140,170,0.25)' : 'rgba(255,110,130,0.28)';
   for (const dx of [-44, 44]) { ctx.beginPath(); ctx.ellipse(fx + dx, -292, 13, 8, 0, 0, Math.PI * 2); ctx.fill(); }
 
   ctx.strokeStyle = OUTLINE;
@@ -269,6 +345,10 @@ function mouth(ctx: CanvasRenderingContext2D, e: Expression, st: PoseState, fx: 
     case 'wink':
     case 'smirk': ctx.moveTo(mx - 14, my + 2); ctx.quadraticCurveTo(mx + 4, my + 8, mx + 18, my - 6); break;
     case 'sleepy': ctx.moveTo(mx - 8, my + 2); ctx.lineTo(mx + 8, my + 2); break;
+    case 'scared':
+      ctx.moveTo(mx - 14, my + 4);
+      for (let i = 1; i <= 6; i++) ctx.lineTo(mx - 14 + i * (28 / 6), my + 4 + (i % 2 ? -4 : 3));
+      break;
     default: ctx.moveTo(mx - 14, my); ctx.quadraticCurveTo(mx, my + 9, mx + 14, my);
   }
   ctx.stroke();
@@ -285,7 +365,11 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, ch: CharacterDef, s
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
   ctx.beginPath(); ctx.ellipse(0, 2, 70, 13, 0, 0, Math.PI * 2); ctx.fill();
 
-  legs(ctx, ch);
+  if (ch.kind === 'ghost') {
+    ctx.globalAlpha *= 0.84 + Math.sin(t * 7 + phase) * 0.06;
+    ctx.translate(0, -26 - Math.sin(t * 1.6 + phase) * 9);
+    ghostDress(ctx, ch, t);
+  } else legs(ctx, ch);
   ctx.scale(1, breathe);
   ctx.translate(0, bob);
 
@@ -297,6 +381,7 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, ch: CharacterDef, s
   roundRect(ctx, -56, -238, 112, 140, 32); ctx.fill(); ctx.stroke();
   ctx.fillStyle = shade(ch.shirt, -0.1);
   roundRect(ctx, -56, -122, 112, 22, 10); ctx.fill(); ctx.stroke();
+  drawItems(ctx, ch, 'body');
 
   ctx.fillStyle = ch.skin;
   ctx.fillRect(-13, -262, 26, 28);
@@ -311,9 +396,12 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, ch: CharacterDef, s
   ctx.fillStyle = ch.skin;
   ctx.beginPath(); ctx.arc(-64, -316, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.arc(0, -318, 74, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (ch.facialHair === 'beard') beard(ctx, ch);
   face(ctx, ch, st, fx);
-  hairFront(ctx, ch);
+  if (ch.facialHair === 'mustache' || ch.facialHair === 'beard') mustache(ctx, ch, fx);
+  if (ch.kind === 'ghost') ghostHair(ctx, ch, t); else hairFront(ctx, ch);
   accessory(ctx, ch, fx);
+  drawItems(ctx, ch, 'head');
   ctx.restore();
 
   arm(ctx, 46, -218, fu, fl, ch);
@@ -321,3 +409,20 @@ export function drawCharacter(ctx: CanvasRenderingContext2D, ch: CharacterDef, s
 }
 
 export const CHARACTER_HEIGHT = 410;
+
+export const ITEM_BASE = 160; // width in character units at scale 1
+
+// Uploaded outfit pictures; drawn once their image has loaded
+function drawItems(ctx: CanvasRenderingContext2D, ch: CharacterDef, part: 'body' | 'head') {
+  for (const it of ch.items ?? []) {
+    if (it.part !== part) continue;
+    const img = getImage(it.assetId);
+    if (!img || !img.width) continue;
+    const w = ITEM_BASE * it.scale, h = (w * img.height) / img.width;
+    ctx.save();
+    ctx.translate(it.x, it.y);
+    ctx.rotate((it.rot * Math.PI) / 180);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+}

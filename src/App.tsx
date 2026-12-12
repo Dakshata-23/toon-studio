@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Project, Scene } from './types';
-import { getProject, saveProject, uid } from './store';
+import { downloadBlob, getProject, saveExport, saveProject, uid } from './store';
 import { emptyProject, newScene, sampleProject } from './sample';
+import { volcanoDisaster } from './stories/volcanoDisaster';
+import { lastBench } from './stories/lastBench';
+import { ElevenPanel } from './components/ElevenPanel';
+import { SettingsModal } from './components/Settings';
+import { adoptLegacyImages } from './components/useAssets';
 import { buildTimeline, type Timeline } from './engine/timeline';
 import { Player, exportVideo } from './engine/player';
 import { onVoiceChange, requestSpeech, voiceStatus } from './engine/voices';
@@ -24,8 +29,12 @@ export default function App() {
   const [mode, setMode] = useState<'stopped' | 'playing' | 'paused'>('stopped');
   const playing = mode !== 'stopped';
   const [voice, setVoice] = useState({ ...voiceStatus });
+  const [elevenGen, setElevenGen] = useState(0);
+  const [showSettings, setShowSettings] = useState(false);
+  const projectId = project?.id;
+  useEffect(() => { if (projectRef.current) adoptLegacyImages(projectRef.current); }, [projectId]);
   const [showProjects, setShowProjects] = useState(false);
-  const [exporting, setExporting] = useState<{ progress: number; result?: { url: string; ext: string }; error?: string } | null>(null);
+  const [exporting, setExporting] = useState<{ progress: number; result?: { url: string; ext: string; blob: Blob }; error?: string } | null>(null);
   const [saved, setSaved] = useState(true);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -72,7 +81,7 @@ export default function App() {
       requestSpeech(tl.missingSpeech);
     }), 120);
     return () => { clearTimeout(tid); cancelled = true; };
-  }, [project, voice.generated]);
+  }, [project, voice.generated, elevenGen]);
 
   const update = useCallback((fn: (p: Project) => void) => {
     if (player.playing) { player.stop(); setTime(player.lastT); setMode('stopped'); }
@@ -152,13 +161,18 @@ export default function App() {
     syncScene(t);
   }
 
-  async function doExport() {
+  const [exportAsk, setExportAsk] = useState(false);
+  async function doExport(force = false) {
     if (!timeline || !project) return;
+    if (!force && timeline.missingEleven.length) { setExportAsk(true); return; }
+    setExportAsk(false);
     stop();
     setExporting({ progress: 0 });
     try {
       const { blob, ext } = await exportVideo(player, (k) => setExporting((e) => (e && !e.result ? { ...e, progress: k } : e)), timeline.total);
-      setExporting({ progress: 1, result: { url: URL.createObjectURL(blob), ext } });
+      await saveExport(project.id, blob).catch(() => undefined);
+      downloadBlob(blob, project.title);
+      setExporting({ progress: 1, result: { url: URL.createObjectURL(blob), ext, blob } });
     } catch (err) {
       setExporting({ progress: 0, error: 'Export failed: ' + (err as Error).message });
     }
@@ -176,6 +190,7 @@ export default function App() {
   }, []);
 
   const voiceBusy = !!voice.busy || voice.pending > 0;
+  const elevenMissing = timeline?.missingEleven.length ?? 0;
   if (!project || !scene) return <div className="loading">Loading…</div>;
 
   return (
@@ -191,13 +206,16 @@ export default function App() {
         )}
         {voice.error && <span className="voice-state err" title={voice.error}>Voice error</span>}
         <div className="grow" />
+        <ElevenPanel project={project} timeline={timeline} update={update} onGenerated={() => setElevenGen((n) => n + 1)} />
         <label className="toggle">
           <input type="checkbox" checked={project.subtitles} onChange={(e) => update((p) => { p.subtitles = e.target.checked; })} />
           Subtitles
         </label>
         <button className="btn ghost" onClick={() => setShowProjects(true)}>My stories</button>
+        <button className="btn ghost" onClick={() => setShowSettings(true)} title="Settings">⚙</button>
         <button className="btn" onClick={() => (playing ? stop() : play(0))}>{playing ? '■ Stop' : '▶ Play from start'}</button>
-        <button className="btn primary" onClick={doExport} disabled={!timeline || voiceBusy} title={voiceBusy ? 'Wait until voices are ready' : ''}>⬇ Export video</button>
+        <button className="btn primary" onClick={() => doExport()} disabled={!timeline || voiceBusy}
+          title={!timeline ? 'Loading…' : voiceBusy ? 'Wait until voices are ready' : elevenMissing ? 'Some ElevenLabs voices are not made yet' : ''}>⬇ Export video</button>
       </header>
 
       <ScenePanel
@@ -256,12 +274,29 @@ export default function App() {
 
       <Inspector project={project} scene={scene} selectedActorId={actorId} onSelectActor={setActorId} update={update} updateScene={updateScene} />
 
+      {exportAsk && (
+        <div className="modal-bg" onClick={() => setExportAsk(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h2>Voices aren't ready yet</h2>
+            <p>{timeline?.missingEleven.length} lines use an ElevenLabs voice that hasn't been made yet. In the video they would sound like gibberish.</p>
+            <p className="hint">Add your ElevenLabs key in ⚙ Settings, then use the 🎙 ElevenLabs voices button. Or switch those lines to another voice (Cartoon, Real voice, My voice).</p>
+            <div className="row gap">
+              <button className="btn primary" onClick={() => { setExportAsk(false); setShowSettings(true); }}>Open Settings</button>
+              <button className="btn" onClick={() => doExport(true)}>Export anyway</button>
+              <button className="btn ghost" onClick={() => setExportAsk(false)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {showSettings && <SettingsModal onClose={() => { setShowSettings(false); setElevenGen((n) => n + 1); }} />}
       {showProjects && (
         <ProjectsModal
           currentId={project.id}
           onOpen={openProject}
           onNew={() => openProject(emptyProject())}
           onSample={() => openProject(sampleProject())}
+          onStory={() => openProject(volcanoDisaster())}
+          onHorror={() => openProject(lastBench())}
           onClose={() => setShowProjects(false)}
         />
       )}
@@ -269,6 +304,7 @@ export default function App() {
         <ExportModal
           {...exporting}
           title={project.title}
+          onDownload={() => exporting.result && downloadBlob(exporting.result.blob, project.title)}
           onClose={() => { if (exporting.result) URL.revokeObjectURL(exporting.result.url); setExporting(null); }}
         />
       )}

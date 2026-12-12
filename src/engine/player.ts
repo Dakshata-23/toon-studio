@@ -39,6 +39,36 @@ export class Player {
     const startCtx = ac.currentTime + 0.1;
     const from = Math.min(o.from, Math.max(0, tl.total - 0.01));
     this.lastT = from;
+    const out = (node: AudioNode) => { node.connect(ac.destination); if (o.recordTo) node.connect(o.recordTo); };
+    // Looping background ambience per scene, faded in and out
+    for (const amb of tl.ambience) {
+      if (amb.end <= from) continue;
+      const src = ac.createBufferSource();
+      src.buffer = amb.buf;
+      src.loop = true;
+      const g = ac.createGain();
+      const t0 = startCtx + Math.max(0, amb.start - from), t1 = startCtx + (amb.end - from);
+      g.gain.setValueAtTime(0, t0);
+      g.gain.linearRampToValueAtTime(amb.volume, t0 + 0.8);
+      g.gain.setValueAtTime(amb.volume, Math.max(t0 + 0.8, t1 - 0.8));
+      g.gain.linearRampToValueAtTime(0, t1);
+      src.connect(g);
+      out(g);
+      src.start(t0, Math.max(0, from - amb.start) % amb.buf.duration);
+      src.stop(t1 + 0.05);
+      this.sources.push(src);
+    }
+    for (const seg of tl.segments) {
+      if (!seg.sfx || seg.start < from - 0.05) continue;
+      const src = ac.createBufferSource();
+      src.buffer = seg.sfx;
+      const g = ac.createGain();
+      g.gain.value = 0.8;
+      src.connect(g);
+      out(g);
+      src.start(startCtx + (seg.start - from));
+      this.sources.push(src);
+    }
     tl.segments.forEach((seg, i) => {
       if (!seg.audio) return;
       const at = seg.start + seg.speechStart;
