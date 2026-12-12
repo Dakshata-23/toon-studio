@@ -1,4 +1,4 @@
-import { predict, type VoiceId } from '@diffusionstudio/vits-web';
+import type { VoiceId } from '@diffusionstudio/vits-web';
 import type { CharacterDef, Gender } from '../types';
 import { getBlob, putBlob } from '../store';
 import { audioCtx } from './audio';
@@ -45,6 +45,40 @@ export async function cachedSpeech(text: string, voice: VoiceId): Promise<AudioB
   return buf;
 }
 
+// The speech engine never frees its model memory, so it runs in a worker that is replaced every few lines
+const LINES_PER_WORKER = 15;
+let worker: Worker | null = null;
+let workerJobs = 0;
+
+function freshWorker(): Worker {
+  if (!worker || workerJobs >= LINES_PER_WORKER) {
+    worker?.terminate();
+    worker = new Worker(new URL('./ttsWorker.ts', import.meta.url), { type: 'module' });
+    workerJobs = 0;
+  }
+  workerJobs++;
+  return worker;
+}
+
+function killWorker() {
+  worker?.terminate();
+  worker = null;
+}
+
+function generate(text: string, voiceId: VoiceId, onProgress: (k?: number) => void): Promise<Blob> {
+  const w = freshWorker();
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => {
+      const d = e.data;
+      if (d.type === 'progress') onProgress(d.total ? d.loaded / d.total : undefined);
+      else if (d.type === 'done') resolve(d.blob);
+      else reject(new Error(d.message));
+    };
+    w.onerror = (e) => reject(new Error(e.message || 'worker crashed'));
+    w.postMessage({ text, voiceId });
+  });
+}
+
 let wanted: { text: string; voice: VoiceId }[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let running = false;
@@ -69,16 +103,22 @@ async function runQueue() {
     voiceStatus.error = undefined;
     notify();
     try {
-      const wav = await predict({ text: job.text, voiceId: job.voice }, (p) => {
-        voiceStatus.download = p.total ? p.loaded / p.total : undefined;
-        notify();
-      });
+      const progress = (k?: number) => { voiceStatus.download = k; notify(); };
+      let wav: Blob;
+      try {
+        wav = await generate(job.text, job.voice, progress);
+      } catch {
+        killWorker(); // retry once on a fresh worker
+        wav = await generate(job.text, job.voice, progress);
+      }
       voiceStatus.download = undefined;
       await putBlob(key, wav);
       const buf = await audioCtx().decodeAudioData(await wav.arrayBuffer());
       mem.set(key, buf);
       voiceStatus.generated++;
     } catch (e) {
+      killWorker();
+      voiceStatus.download = undefined;
       voiceStatus.error = 'Voice generation failed: ' + (e as Error).message;
     }
     voiceStatus.pending = wanted.length;
@@ -114,6 +154,8 @@ export function speakBrowser(text: string, ch: CharacterDef, onEnd: () => void):
   if (v) { u.voice = v; u.lang = v.lang; }
   // Nudge pitch so two same-gender characters still sound different
   u.pitch = Math.max(0.5, Math.min(1.6, 1 + (ch.voicePitch - (g === 'female' ? 1.25 : 0.9)) * 0.8));
+  // No male voice for this language (e.g. only Google हिन्दी): lower the pitch so men sound male
+  if (g === 'male' && v && !MALE.test(v.name)) u.pitch = Math.max(0.1, 0.55 - (0.9 - ch.voicePitch) * 0.4);
   u.rate = 1;
   u.onend = onEnd;
   u.onerror = onEnd;
