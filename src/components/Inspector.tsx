@@ -108,6 +108,7 @@ function SceneTab({ project, scene, selectedActorId, onSelectActor, update, upda
       </div>
 
       <MoodFields scene={scene} updateScene={updateScene} />
+      <CardFields scene={scene} updateScene={updateScene} />
 
       <div className="field">
         <label>In this scene</label>
@@ -379,5 +380,37 @@ function ElevenVoicePick({ value, gender, onChange }: { value?: string; gender: 
       <option value="">Auto</option>
       {sorted.map((v) => <option key={v.voice_id} value={v.voice_id}>{v.name}{v.labels?.gender ? ` (${v.labels.gender}${v.labels.age ? ', ' + v.labels.age : ''})` : ''}</option>)}
     </select>
+  );
+}
+
+// On-screen title / end card for this scene
+function CardFields({ scene, updateScene }: { scene: Scene; updateScene: Props['updateScene'] }) {
+  const c = scene.card;
+  const set = (patch: Partial<NonNullable<Scene['card']>>) => updateScene((s) => { s.card = { style: 'title', title: '', ...s.card, ...patch }; });
+  return (
+    <div className="field">
+      <label>On-screen text</label>
+      <div className="chips">
+        <button className={'chip text' + (!c ? ' on' : '')} onClick={() => updateScene((s) => { s.card = undefined; })}>None</button>
+        <button className={'chip text' + (c?.style === 'title' ? ' on' : '')} title="Big episode title in the middle" onClick={() => set({ style: 'title' })}>Title card</button>
+        <button className={'chip text' + (c?.style === 'end' ? ' on' : '')} title="Text at the top, room below for YouTube end-screen buttons" onClick={() => set({ style: 'end' })}>Recap / end card</button>
+      </div>
+      {c && (
+        <>
+          <input placeholder="Small line above (e.g. अगले एपिसोड में)" value={c.kicker ?? ''} onChange={(e) => set({ kicker: e.target.value || undefined })} />
+          <input placeholder="Big text (e.g. आख़िरी बेंच)" value={c.title} onChange={(e) => set({ title: e.target.value })} />
+          <input placeholder={c.style === 'end' ? 'Button text (e.g. 🔔 सब्सक्राइब करें)' : 'Line below (e.g. एपिसोड 3 · नाम)'} value={c.subtitle ?? ''} onChange={(e) => set({ subtitle: e.target.value || undefined })} />
+          {scene.lines.length === 0 && (
+            <>
+              <label className="field-label">Show for {scene.holdSec ?? 2} s</label>
+              <input type="range" min={1} max={20} step={0.5} value={scene.holdSec ?? 2} onChange={(e) => updateScene((s) => { s.holdSec = Number(e.target.value); })} />
+            </>
+          )}
+          <label className="field-label">Sound when it appears</label>
+          <SoundSelect value={scene.startSfx} onChange={(v) => updateScene((s) => { s.startSfx = v; })} />
+          <p className="hint">Tip: an end card should stay 15–20 s so YouTube end-screen buttons fit in the empty lower half.</p>
+        </>
+      )}
+    </div>
   );
 }

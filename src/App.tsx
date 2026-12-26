@@ -4,6 +4,7 @@ import { downloadBlob, getProject, saveExport, saveProject, uid } from './store'
 import { emptyProject, newScene, sampleProject } from './sample';
 import { volcanoDisaster } from './stories/volcanoDisaster';
 import { lastBench } from './stories/lastBench';
+import { benchEp2, withSeriesVoices } from './stories/benchEp2';
 import { ElevenPanel } from './components/ElevenPanel';
 import { SettingsModal } from './components/Settings';
 import { adoptLegacyImages } from './components/useAssets';
@@ -15,6 +16,8 @@ import { Stage, Transport } from './components/Stage';
 import { DialoguePanel } from './components/DialoguePanel';
 import { Inspector } from './components/Inspector';
 import { ExportModal, ProjectsModal } from './components/Modals';
+import { ShortsModal } from './components/ShortsModal';
+import type { ShortsText } from './engine/shorts';
 
 const LAST_KEY = 'toonstudio:last';
 
@@ -162,16 +165,21 @@ export default function App() {
   }
 
   const [exportAsk, setExportAsk] = useState(false);
-  async function doExport(force = false) {
+  const [showShorts, setShowShorts] = useState(false);
+  const [pendingShort, setPendingShort] = useState<{ from: number; until: number; shorts: ShortsText } | null>(null);
+  async function doExport(force = false, clip = pendingShort) {
     if (!timeline || !project) return;
+    setShowShorts(false);
+    setPendingShort(clip);
     if (!force && timeline.missingEleven.length) { setExportAsk(true); return; }
     setExportAsk(false);
     stop();
     setExporting({ progress: 0 });
     try {
-      const { blob, ext } = await exportVideo(player, (k) => setExporting((e) => (e && !e.result ? { ...e, progress: k } : e)), timeline.total);
-      await saveExport(project.id, blob).catch(() => undefined);
-      downloadBlob(blob, project.title);
+      const { blob, ext } = await exportVideo(project, timeline, (k) => setExporting((e) => (e && !e.result ? { ...e, progress: k } : e)), clip ?? {});
+      // Only the full episode is kept under My stories
+      if (!clip) await saveExport(project.id, blob).catch(() => undefined);
+      downloadBlob(blob, clip ? `${project.title} – Short` : project.title);
       setExporting({ progress: 1, result: { url: URL.createObjectURL(blob), ext, blob } });
     } catch (err) {
       setExporting({ progress: 0, error: 'Export failed: ' + (err as Error).message });
@@ -214,7 +222,8 @@ export default function App() {
         <button className="btn ghost" onClick={() => setShowProjects(true)}>My stories</button>
         <button className="btn ghost" onClick={() => setShowSettings(true)} title="Settings">⚙</button>
         <button className="btn" onClick={() => (playing ? stop() : play(0))}>{playing ? '■ Stop' : '▶ Play from start'}</button>
-        <button className="btn primary" onClick={() => doExport()} disabled={!timeline || voiceBusy}
+        <button className="btn" onClick={() => setShowShorts(true)} disabled={!timeline || voiceBusy}>📱 Short</button>
+        <button className="btn primary" onClick={() => doExport(false, null)} disabled={!timeline || voiceBusy}
           title={!timeline ? 'Loading…' : voiceBusy ? 'Wait until voices are ready' : elevenMissing ? 'Some ElevenLabs voices are not made yet' : ''}>⬇ Export video</button>
       </header>
 
@@ -288,6 +297,9 @@ export default function App() {
           </div>
         </div>
       )}
+      {showShorts && timeline && (
+        <ShortsModal project={project} timeline={timeline} onClose={() => setShowShorts(false)} onExport={(o) => doExport(false, o)} />
+      )}
       {showSettings && <SettingsModal onClose={() => { setShowSettings(false); setElevenGen((n) => n + 1); }} />}
       {showProjects && (
         <ProjectsModal
@@ -297,6 +309,7 @@ export default function App() {
           onSample={() => openProject(sampleProject())}
           onStory={() => openProject(volcanoDisaster())}
           onHorror={() => openProject(lastBench())}
+          onEp2={async () => openProject(await withSeriesVoices(benchEp2()))}
           onClose={() => setShowProjects(false)}
         />
       )}
@@ -304,7 +317,8 @@ export default function App() {
         <ExportModal
           {...exporting}
           title={project.title}
-          onDownload={() => exporting.result && downloadBlob(exporting.result.blob, project.title)}
+          short={!!pendingShort}
+          onDownload={() => exporting.result && downloadBlob(exporting.result.blob, pendingShort ? `${project.title} – Short` : project.title)}
           onClose={() => { if (exporting.result) URL.revokeObjectURL(exporting.result.url); setExporting(null); }}
         />
       )}

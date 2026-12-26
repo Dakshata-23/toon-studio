@@ -1,4 +1,4 @@
-import type { Actor, CameraMode, CharacterDef, Expression, Line, LineEffect, Motion, Pose, Project, Scene, SceneFx } from '../types';
+import type { Actor, CameraMode, CharacterDef, Expression, Line, LineEffect, Motion, Pose, Project, Scene, SceneFx, TitleCard } from '../types';
 import { uid } from '../store';
 import { PRESETS } from '../sample';
 import { HORROR_FX, NO_FX } from '../engine/fx';
@@ -6,12 +6,13 @@ import { HORROR_FX, NO_FX } from '../engine/fx';
 type Key = 'riya' | 'aman' | 'kabir' | 'ramu' | 'ramuGhost' | 'meera' | 'rao';
 type Extra = { sfx?: string; fx?: LineEffect };
 // [speaker, text, expression, pose, motion?, pauseAfter?, extra?]
-type L = [Key, string, Expression, Pose, Motion?, number?, Extra?];
+export type L<K extends string = Key> = [K, string, Expression, Pose, Motion?, number?, Extra?];
 
 const preset = (name: string) => PRESETS.find((p) => p.name === name)!;
 const UNIFORM = { shirt: '#e9edf2', lower: '#26324a' };
 
-function cast(): Record<Key, CharacterDef> {
+// Series cast shared by every episode
+export function cast(): Record<Key, CharacterDef> {
   return {
     riya: { ...preset('Mia'), ...UNIFORM, name: 'रिया', accessory: 'none', id: uid(), voicePitch: 1.25 },
     aman: { ...preset('Leo'), ...UNIFORM, lower: '#4a4f5a', name: 'अमन', id: uid(), voicePitch: 1.0 },
@@ -27,11 +28,11 @@ function cast(): Record<Key, CharacterDef> {
   };
 }
 
-const fx = (o: Partial<SceneFx>): SceneFx => ({ ...HORROR_FX, ...o });
+export const fx = (o: Partial<SceneFx>): SceneFx => ({ ...HORROR_FX, ...o });
 
-function scene(c: Record<Key, CharacterDef>, name: string, photo: string, camera: CameraMode, look: SceneFx, ambience: string | undefined,
-  place: [Key, number, 1 | -1][], lines: L[]): Scene {
-  const actors: Partial<Record<Key, Actor>> = {};
+export function scene<K extends string>(c: Record<K, CharacterDef>, name: string, photo: string, camera: CameraMode, look: SceneFx, ambience: string | undefined,
+  place: [K, number, 1 | -1][], lines: L<K>[]): Scene {
+  const actors: Partial<Record<K, Actor>> = {};
   for (const [k, x, facing] of place) actors[k] = { id: uid(), characterId: c[k].id, x, facing, scale: 0.92 };
   return {
     id: uid(), name, background: 'custom', imageUrl: `/backgrounds/${photo}.jpg`, camera, fx: look, ambience, ambienceVolume: 0.4,
@@ -42,9 +43,24 @@ function scene(c: Record<Key, CharacterDef>, name: string, photo: string, camera
   };
 }
 
+// Title/end card scene; a narrator speaks from off screen
+export function cardScene<K extends string>(c: Record<K, CharacterDef>, name: string, photo: string, look: SceneFx, ambience: string | undefined,
+  card: TitleCard, o: { hold?: number; sfx?: string; narrator?: K; lines?: L<K>[] } = {}): Scene {
+  const sc = scene(c, name, photo, 'wide', look, ambience, o.narrator ? [[o.narrator, 1.6, -1]] : [], o.lines ?? []);
+  return { ...sc, card, holdSec: o.hold, startSfx: o.sfx };
+}
+
 export function lastBench(): Project {
   const c = cast();
   const scenes: Scene[] = [
+    // cold open: the scariest moment first (same lines as later, so no extra voice credits)
+    scene(c, 'झलक', 'library', 'speaker', fx({ darkness: 0.55, tint: 'sepia', fog: true }), 'ambience-horror.mp3',
+      [['aman', 0.4, 1], ['meera', 0.78, -1]], [
+        ['meera', '[whispers] तुमने मेरा नाम लिया।', 'neutral', 'idle', 'appear', 0.3, { sfx: 'jumpscare.mp3', fx: 'zoom' }],
+        ['aman', '[shouting] भूत! भूत!', 'scared', 'afraid', 'jump', 0.6, { sfx: 'scream.mp3', fx: 'blackout' }],
+      ]),
+    cardScene(c, 'टाइटल', 'classroom', fx({ darkness: 0.5, tint: 'red', grain: true }), 'music-box.mp3',
+      { style: 'title', kicker: 'एक हॉरर सीरीज़', title: 'आख़िरी बेंच', subtitle: 'एपिसोड 1 · मेरी बेंच से उठो' }, { hold: 5, sfx: 'thunder.mp3' }),
     scene(c, 'शाम के सात बजे', 'school-gate', 'wide', fx({ darkness: 0.3, fog: false, rain: true }), 'ambience-rain.mp3',
       [['riya', 0.3, 1], ['aman', 0.45, 1], ['kabir', 0.6, -1], ['ramu', 0.84, -1]], [
         ['aman', 'यार, मेरा फ़ोन क्लासरूम में ही रह गया। बस दो मिनट, जाकर ले आते हैं।', 'neutral', 'shrug'],
@@ -127,9 +143,13 @@ export function lastBench(): Project {
         ['ramuGhost', '[whispers] मैंने कहा था ना... वो बेंच किसी और की है।', 'neutral', 'idle', 'appear', 1.0, { sfx: 'chalk.mp3' }],
         ['ramuGhost', '[whispers] और अब... वो ख़ाली है।', 'smirk', 'point', 'vanish', 2.0, { sfx: 'girl-laugh.mp3', fx: 'blackout' }],
       ]),
+    // end card: next-episode hook, then ~15 s left for YouTube end-screen buttons
+    cardScene(c, 'अगला एपिसोड', 'library', fx({ darkness: 0.55, tint: 'night', grain: true }), 'music-box.mp3',
+      { style: 'end', kicker: 'अगले एपिसोड में', title: 'रजिस्टर का फटा पन्ना', subtitle: '🔔 सब्सक्राइब करें' },
+      { narrator: 'ramuGhost', lines: [['ramuGhost', '[whispers] मीरा अकेली नहीं थी। उस पन्ने पर... चार नाम और हैं।', 'neutral', 'idle', 'none', 15]] }),
   ];
   return {
-    id: uid(), title: 'आख़िरी बेंच', subtitles: true, transitions: true, elevenModel: 'eleven_v3',
+    id: uid(), title: 'आख़िरी बेंच – एपिसोड 1: मेरी बेंच से उठो', subtitles: true, transitions: true, elevenModel: 'eleven_v3',
     characters: Object.values(c), scenes, updatedAt: Date.now(),
   };
 }

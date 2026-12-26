@@ -43,7 +43,7 @@ export async function buildTimeline(p: Project): Promise<Timeline> {
   const model = p.elevenModel ?? DEFAULT_MODEL;
   // Decode every sound in parallel up front; one by one takes several seconds
   const names = new Set<string>();
-  for (const sc of p.scenes) { if (sc.ambience) names.add(sc.ambience); for (const l of sc.lines) if (l.sfx) names.add(l.sfx); }
+  for (const sc of p.scenes) { if (sc.ambience) names.add(sc.ambience); if (sc.startSfx) names.add(sc.startSfx); for (const l of sc.lines) if (l.sfx) names.add(l.sfx); }
   const pictures = p.characters.flatMap((c) => (c.items ?? []).map((i) => i.assetId));
   await Promise.all([...[...names].map(sfxBuffer), ...pictures.map(loadImage)]);
   let t = 0;
@@ -53,10 +53,12 @@ export async function buildTimeline(p: Project): Promise<Timeline> {
     const imageKey = scene.customImageId ?? scene.imageUrl;
     if (scene.background === 'custom' && imageKey) await loadImage(imageKey);
     const amb = scene.ambience ? await sfxBuffer(scene.ambience) : null;
+    const startSfx = scene.startSfx ? (await sfxBuffer(scene.startSfx)) ?? undefined : undefined;
     if (scene.lines.length === 0) {
-      segments.push({ sceneIndex: si, lineIndex: -1, start: t, duration: 2, speechStart: 0, speechDur: 0, exitStart: 2 });
-      if (amb) ambience.push({ start: t, end: t + 2, buf: amb, volume: scene.ambienceVolume ?? 0.35 });
-      t += 2;
+      const d = scene.holdSec ?? 2;
+      segments.push({ sceneIndex: si, lineIndex: -1, start: t, duration: d, speechStart: 0, speechDur: 0, exitStart: d, sfx: startSfx });
+      if (amb) ambience.push({ start: t, end: t + d, buf: amb, volume: scene.ambienceVolume ?? 0.35 });
+      t += d;
       continue;
     }
     for (let li = 0; li < scene.lines.length; li++) {
@@ -92,7 +94,7 @@ export async function buildTimeline(p: Project): Promise<Timeline> {
         if ((line.voice === 'tts' || (line.voice === 'eleven' && pendingVoice)) && ch) tts = { text: plain, characterId: ch.id };
       }
       if (audio && ch?.kind === 'ghost' && !pendingVoice) audio = ghostify(audio);
-      const sfx = line.sfx ? (await sfxBuffer(line.sfx)) ?? undefined : undefined;
+      const sfx = line.sfx ? (await sfxBuffer(line.sfx)) ?? undefined : li === 0 ? startSfx : undefined;
       const entering = line.motion === 'enterLeft' || line.motion === 'enterRight';
       const exiting = line.motion === 'exitLeft' || line.motion === 'exitRight' || line.motion === 'vanish';
       const speechStart = entering ? 0.5 : 0.15;

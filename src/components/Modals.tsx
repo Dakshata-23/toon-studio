@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import type { Project } from '../types';
 import { deleteExport, deleteProject, downloadBlob, getExport, listProjects } from '../store';
 
-export function ProjectsModal({ currentId, onOpen, onNew, onSample, onStory, onHorror, onClose }: {
-  currentId: string; onOpen: (p: Project) => void; onNew: () => void; onSample: () => void; onStory: () => void; onHorror: () => void; onClose: () => void;
+export function ProjectsModal({ currentId, onOpen, onNew, onSample, onStory, onHorror, onEp2, onClose }: {
+  currentId: string; onOpen: (p: Project) => void; onNew: () => void; onSample: () => void; onStory: () => void; onHorror: () => void; onEp2: () => void; onClose: () => void;
 }) {
   const [items, setItems] = useState<Project[]>([]);
   const [videos, setVideos] = useState<Record<string, Blob>>({});
@@ -22,7 +22,8 @@ export function ProjectsModal({ currentId, onOpen, onNew, onSample, onStory, onH
           <button className="btn primary" onClick={onNew}>+ Blank story</button>
           <button className="btn" onClick={onSample}>+ Example story</button>
           <button className="btn" onClick={onStory}>+ The Volcano Disaster (5 min)</button>
-          <button className="btn" onClick={onHorror}>+ आख़िरी बेंच – Hindi horror (5 min)</button>
+          <button className="btn" onClick={onHorror}>+ आख़िरी बेंच – एपिसोड 1</button>
+          <button className="btn" onClick={onEp2}>+ आख़िरी बेंच – एपिसोड 2</button>
         </div>
         <div className="project-list">
           {items.map((p) => (
@@ -42,8 +43,8 @@ export function ProjectsModal({ currentId, onOpen, onNew, onSample, onStory, onH
   );
 }
 
-export function ExportModal({ progress, result, error, onDownload, onClose }: {
-  progress: number; result?: { url: string; ext: string }; error?: string; title: string; onDownload: () => void; onClose: () => void;
+export function ExportModal({ progress, result, error, short, onDownload, onClose }: {
+  progress: number; result?: { url: string; ext: string }; error?: string; title: string; short?: boolean; onDownload: () => void; onClose: () => void;
 }) {
   return (
     <div className="modal-bg">
@@ -51,8 +52,8 @@ export function ExportModal({ progress, result, error, onDownload, onClose }: {
         <h2>Export video</h2>
         {error ? <p className="hint err">{error}</p> : result ? (
           <>
-            <video src={result.url} controls className="export-preview" />
-            <p className="hint">The video was sent to your Downloads folder. It's also kept under My stories (⬇ Video) so you can download it again later.</p>
+            <video src={result.url} controls className={short ? 'export-preview short' : 'export-preview'} />
+            <p className="hint">{short ? 'The Short was sent to your Downloads folder.' : "The video was sent to your Downloads folder. It's also kept under My stories (⬇ Video) so you can download it again later."} If nothing downloaded, Chrome is blocking it: click the download icon at the right end of the address bar and allow this site.</p>
             <div className="row gap">
               <button className="btn primary" onClick={onDownload}>Download again (.{result.ext})</button>
               <button className="btn ghost" onClick={onClose}>Close</button>
@@ -60,7 +61,7 @@ export function ExportModal({ progress, result, error, onDownload, onClose }: {
           </>
         ) : (
           <>
-            <p>Recording your story in real time… keep this tab open and visible.</p>
+            <p>Making your video frame by frame… keep this tab open (you can switch to other tabs).</p>
             <div className="progress"><div style={{ width: `${Math.round(progress * 100)}%` }} /></div>
             <p className="hint">{Math.round(progress * 100)}%</p>
           </>

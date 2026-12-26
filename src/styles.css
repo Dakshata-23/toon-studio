@@ -243,3 +243,7 @@ h3 { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
 .swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .add-btn.saved { position: relative; cursor: pointer; }
 .saved-del { position: absolute; top: 0; right: 0; }
+
+.shorts-preview { display: flex; flex-direction: column; gap: 8px; width: 270px; flex: none; }
+.shorts-preview canvas { width: 270px; height: 480px; border-radius: 12px; background: #000; }
+.export-preview.short { max-height: 60vh; align-self: center; width: auto; }

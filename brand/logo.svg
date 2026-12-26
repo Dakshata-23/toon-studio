@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#2e0a14"/><stop offset="0.6" stop-color="#12050a"/><stop offset="1" stop-color="#050306"/></radialGradient>
+    <radialGradient id="facea" cx="45%" cy="40%" r="65%"><stop offset="0" stop-color="#f1e6cc"/><stop offset="0.7" stop-color="#cdb98f"/><stop offset="1" stop-color="#7d6a48"/></radialGradient>
+    <radialGradient id="shadea" cx="50%" cy="50%" r="50%"><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.55"/></radialGradient>
+    <linearGradient id="rima" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b4a2a"/><stop offset="0.5" stop-color="#3b2614"/><stop offset="1" stop-color="#1c120a"/></linearGradient>
+    <filter id="blura" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="30"/></filter>
+    <filter id="textglow" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="10" result="b"/><feFlood flood-color="#c4122f"/><feComposite in2="b" operator="in" result="r"/><feMerge><feMergeNode in="r"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="300" r="215" fill="#c4122f" opacity="0.35" filter="url(#blura)"/>
+  <circle cx="400" cy="300" r="193" fill="url(#rima)" stroke="#0d0806" stroke-width="6"/>
+  <circle cx="400" cy="300" r="175" fill="url(#facea)"/>
+  <line x1="400.0" y1="159.0" x2="400.0" y2="133.0" stroke="#2a1d14" stroke-width="9" stroke-linecap="round"/><line x1="477.5" y1="165.8" x2="483.5" y2="155.4" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="534.2" y1="222.5" x2="544.6" y2="216.5" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="541.0" y1="300.0" x2="567.0" y2="300.0" stroke="#2a1d14" stroke-width="9" stroke-linecap="round"/><line x1="534.2" y1="377.5" x2="544.6" y2="383.5" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="477.5" y1="434.2" x2="483.5" y2="444.6" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="400.0" y1="441.0" x2="400.0" y2="467.0" stroke="#2a1d14" stroke-width="9" stroke-linecap="round"/><line x1="322.5" y1="434.2" x2="316.5" y2="444.6" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="265.8" y1="377.5" x2="255.4" y2="383.5" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="259.0" y1="300.0" x2="233.0" y2="300.0" stroke="#2a1d14" stroke-width="9" stroke-linecap="round"/><line x1="265.8" y1="222.5" x2="255.4" y2="216.5" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="322.5" y1="165.8" x2="316.5" y2="155.4" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/>
+  <path d="M373.75 128.5 L391.25 203.75 L361.5 247.5 L403.5 308.75
+           M391.25 203.75 L452.5 191.5 L496.25 160"
+        fill="none" stroke="#1a110b" stroke-width="3.5" stroke-linejoin="round" opacity="0.85"/>
+  <line x1="408.7" y1="286.9" x2="351.7" y2="373.0" stroke="#120c08" stroke-width="12.250000000000002" stroke-linecap="round"/>
+  <line x1="383.6" y1="318.3" x2="491.3" y2="198.6" stroke="#120c08" stroke-width="7.875" stroke-linecap="round"/>
+  <circle cx="400" cy="300" r="12.250000000000002" fill="#c4122f"/>
+  <circle cx="400" cy="300" r="175" fill="url(#shadea)"/>
+  <text x="400" y="600" text-anchor="middle" font-family="Nirmala UI, Mangal, sans-serif" font-weight="700" font-size="92" fill="#f1e8da" filter="url(#textglow)">सात बजकर सात</text>
+  <text x="400" y="668" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="700" font-size="26" letter-spacing="8" fill="#c4122f">HORROR KAHANIYAN</text>
+</svg>

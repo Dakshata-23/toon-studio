@@ -2,6 +2,7 @@ import type { Project } from '../types';
 import { audioCtx } from './audio';
 import { H, W } from './backgrounds';
 import { computeFrame, drawFrame } from './render';
+import { composeShort, SH, SW, type ShortsText } from './shorts';
 import { segmentAt, type Timeline } from './timeline';
 import { speakBrowser } from './voices';
 
@@ -9,7 +10,6 @@ interface PlayOptions {
   from: number;
   until?: number;
   canvas: HTMLCanvasElement;
-  recordTo?: MediaStreamAudioDestinationNode;
   useTts: boolean;
   onTime?: (t: number) => void;
   onEnd?: () => void;
@@ -39,49 +39,10 @@ export class Player {
     const startCtx = ac.currentTime + 0.1;
     const from = Math.min(o.from, Math.max(0, tl.total - 0.01));
     this.lastT = from;
-    const out = (node: AudioNode) => { node.connect(ac.destination); if (o.recordTo) node.connect(o.recordTo); };
-    // Looping background ambience per scene, faded in and out
-    for (const amb of tl.ambience) {
-      if (amb.end <= from) continue;
-      const src = ac.createBufferSource();
-      src.buffer = amb.buf;
-      src.loop = true;
-      const g = ac.createGain();
-      const t0 = startCtx + Math.max(0, amb.start - from), t1 = startCtx + (amb.end - from);
-      g.gain.setValueAtTime(0, t0);
-      g.gain.linearRampToValueAtTime(amb.volume, t0 + 0.8);
-      g.gain.setValueAtTime(amb.volume, Math.max(t0 + 0.8, t1 - 0.8));
-      g.gain.linearRampToValueAtTime(0, t1);
-      src.connect(g);
-      out(g);
-      src.start(t0, Math.max(0, from - amb.start) % amb.buf.duration);
-      src.stop(t1 + 0.05);
-      this.sources.push(src);
-    }
-    for (const seg of tl.segments) {
-      if (!seg.sfx || seg.start < from - 0.05) continue;
-      const src = ac.createBufferSource();
-      src.buffer = seg.sfx;
-      const g = ac.createGain();
-      g.gain.value = 0.8;
-      src.connect(g);
-      out(g);
-      src.start(startCtx + (seg.start - from));
-      this.sources.push(src);
-    }
-    tl.segments.forEach((seg, i) => {
-      if (!seg.audio) return;
-      const at = seg.start + seg.speechStart;
-      if (at + seg.speechDur <= from) { this.spoken.add(i); return; }
+    this.sources = scheduleAudio(ac, (n) => n.connect(ac.destination), tl, from, startCtx, (i, ended) => {
+      if (ended) { this.spoken.add(i); return true; }
       // Browser voices can't start mid-sentence, so a line already under way is spoken from its start
-      if (seg.tts && o.useTts) return;
-      const src = ac.createBufferSource();
-      src.buffer = seg.audio;
-      src.connect(ac.destination);
-      if (o.recordTo) src.connect(o.recordTo);
-      const offset = Math.max(0, from - at);
-      src.start(startCtx + Math.max(0, at - from), offset);
-      this.sources.push(src);
+      return !!tl.segments[i].tts && o.useTts;
     });
     this.playing = true;
     const ctx = o.canvas.getContext('2d')!;
@@ -162,36 +123,95 @@ export class Player {
   }
 }
 
-function pickMime(): string {
-  const types = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-  return types.find((t) => MediaRecorder.isTypeSupported(t)) ?? '';
+// Ambience, sound effects and voices on any audio context; skip(i, ended) leaves a voice out
+function scheduleAudio(ac: BaseAudioContext, out: (n: AudioNode) => void, tl: Timeline, from: number, startCtx: number,
+  skip: (i: number, ended: boolean) => boolean = () => false): AudioBufferSourceNode[] {
+  const sources: AudioBufferSourceNode[] = [];
+  // Looping background ambience per scene, faded in and out
+  for (const amb of tl.ambience) {
+    if (amb.end <= from) continue;
+    const src = ac.createBufferSource();
+    src.buffer = amb.buf;
+    src.loop = true;
+    const g = ac.createGain();
+    const t0 = startCtx + Math.max(0, amb.start - from), t1 = startCtx + (amb.end - from);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(amb.volume, t0 + 0.8);
+    g.gain.setValueAtTime(amb.volume, Math.max(t0 + 0.8, t1 - 0.8));
+    g.gain.linearRampToValueAtTime(0, t1);
+    src.connect(g);
+    out(g);
+    src.start(t0, Math.max(0, from - amb.start) % amb.buf.duration);
+    src.stop(t1 + 0.05);
+    sources.push(src);
+  }
+  for (const seg of tl.segments) {
+    if (!seg.sfx || seg.start < from - 0.05) continue;
+    const src = ac.createBufferSource();
+    src.buffer = seg.sfx;
+    const g = ac.createGain();
+    g.gain.value = 0.8;
+    src.connect(g);
+    out(g);
+    src.start(startCtx + (seg.start - from));
+    sources.push(src);
+  }
+  tl.segments.forEach((seg, i) => {
+    if (!seg.audio) return;
+    const at = seg.start + seg.speechStart;
+    if (skip(i, at + seg.speechDur <= from) || at + seg.speechDur <= from) return;
+    const src = ac.createBufferSource();
+    src.buffer = seg.audio;
+    out(src);
+    src.start(startCtx + Math.max(0, at - from), Math.max(0, from - at));
+    sources.push(src);
+  });
+  return sources;
 }
 
-// Plays the whole story in real time onto a hidden canvas and records canvas + audio
-export async function exportVideo(player: Player, onProgress: (k: number) => void, total: number): Promise<{ blob: Blob; ext: string }> {
+export interface ExportOptions { from?: number; until?: number; shorts?: ShortsText }
+
+const FPS = 30;
+// Settles the event loop without the 1 s timer throttling hidden tabs get
+const breathe = () => new Promise<void>((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
+
+// Draws every frame and mixes the audio offline, so a busy computer can't drop frames
+export async function exportVideo(project: Project, tl: Timeline, onProgress: (k: number) => void, opts: ExportOptions = {}): Promise<{ blob: Blob; ext: string }> {
+  const { Output, Mp4OutputFormat, BufferTarget, CanvasSource, AudioBufferSource, getFirstEncodableAudioCodec } = await import('mediabunny');
+  const from = opts.from ?? 0, until = opts.until ?? tl.total + 1;
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
-  canvas.style.cssText = 'position:fixed;left:-99999px;top:0;';
-  document.body.appendChild(canvas);
-  const ac = audioCtx();
-  const dest = ac.createMediaStreamDestination();
-  const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-  const mime = pickMime();
-  const rec = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: 5_000_000 });
-  const chunks: Blob[] = [];
-  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  const done = new Promise<void>((resolve) => { rec.onstop = () => resolve(); });
-  rec.start(250);
-  await new Promise<void>((resolve) => {
-    player.play({
-      from: 0, canvas, recordTo: dest, useTts: false,
-      onTime: (t) => onProgress(Math.min(1, t / Math.max(0.01, total))),
-      onEnd: resolve,
-    });
-  });
-  rec.stop();
-  await done;
-  canvas.remove();
-  const type = rec.mimeType || mime || 'video/webm';
-  return { blob: new Blob(chunks, { type }), ext: type.includes('mp4') ? 'mp4' : 'webm' };
+  const ctx = canvas.getContext('2d')!;
+  const short = opts.shorts ? document.createElement('canvas') : null;
+  if (short) { short.width = SW; short.height = SH; }
+  const shortCtx = short?.getContext('2d');
+
+  const sr = 48000;
+  const mixer = new OfflineAudioContext(2, Math.ceil((until - from) * sr), sr);
+  scheduleAudio(mixer, (n) => n.connect(mixer.destination), tl, from, 0);
+  const mix = await mixer.startRendering();
+
+  const audioCodec = await getFirstEncodableAudioCodec(['aac', 'opus']);
+  if (!audioCodec) throw new Error('This browser cannot encode audio');
+  const target = new BufferTarget();
+  const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
+  const video = new CanvasSource(short ?? canvas, { codec: 'avc', bitrate: short ? 8_000_000 : 6_000_000 });
+  const audio = new AudioBufferSource({ codec: audioCodec, bitrate: 192_000 });
+  output.addVideoTrack(video, { frameRate: FPS });
+  output.addAudioTrack(audio);
+  await output.start();
+
+  const frames = Math.ceil((until - from) * FPS);
+  for (let i = 0; i < frames; i++) {
+    const t = from + i / FPS;
+    const f = computeFrame(project, tl, Math.min(t, tl.total - 0.001));
+    if (f) drawFrame(ctx, f, t, { subtitles: short ? false : project.subtitles });
+    if (shortCtx) composeShort(shortCtx, canvas, f, opts.shorts!);
+    await video.add(i / FPS, 1 / FPS);
+    if (i % 10 === 0) { onProgress((i / frames) * 0.97); await breathe(); }
+  }
+  await audio.add(mix);
+  await output.finalize();
+  onProgress(1);
+  return { blob: new Blob([target.buffer!], { type: 'video/mp4' }), ext: 'mp4' };
 }

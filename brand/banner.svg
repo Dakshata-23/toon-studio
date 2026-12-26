@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1440" viewBox="0 0 2560 1440">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#050306"/><stop offset="0.5" stop-color="#1a070d"/><stop offset="1" stop-color="#050306"/></linearGradient>
+    <radialGradient id="fog" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#9aa8c0" stop-opacity="0.16"/><stop offset="1" stop-color="#9aa8c0" stop-opacity="0"/></radialGradient>
+    <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <radialGradient id="faceb" cx="45%" cy="40%" r="65%"><stop offset="0" stop-color="#f1e6cc"/><stop offset="0.7" stop-color="#cdb98f"/><stop offset="1" stop-color="#7d6a48"/></radialGradient>
+    <radialGradient id="shadeb" cx="50%" cy="50%" r="50%"><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.55"/></radialGradient>
+    <linearGradient id="rimb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6b4a2a"/><stop offset="0.5" stop-color="#3b2614"/><stop offset="1" stop-color="#1c120a"/></linearGradient>
+    <filter id="blurb" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="30"/></filter>
+    <filter id="textglow" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="10" result="b"/><feFlood flood-color="#c4122f"/><feComposite in2="b" operator="in" result="r"/><feMerge><feMergeNode in="r"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect width="2560" height="1440" fill="url(#bg)"/>
+  <ellipse cx="1000" cy="900" rx="800" ry="170" fill="url(#fog)"/>
+  <ellipse cx="1800" cy="820" rx="800" ry="180" fill="url(#fog)"/>
+  <g transform="translate(-30 0)"><circle cx="720" cy="720" r="190" fill="#c4122f" opacity="0.35" filter="url(#blurb)"/>
+  <circle cx="720" cy="720" r="168" fill="url(#rimb)" stroke="#0d0806" stroke-width="6"/>
+  <circle cx="720" cy="720" r="150" fill="url(#faceb)"/>
+  <line x1="720.0" y1="604.0" x2="720.0" y2="578.0" stroke="#2a1d14" stroke-width="9" stroke-linecap="round"/><line x1="785.0" y1="607.4" x2="791.0" y2="597.0" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="832.6" y1="655.0" x2="843.0" y2="649.0" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="836.0" y1="720.0" x2="862.0" y2="720.0" stroke="#2a1d14" stroke-width="9" stroke-linecap="round"/><line x1="832.6" y1="785.0" x2="843.0" y2="791.0" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="785.0" y1="832.6" x2="791.0" y2="843.0" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="720.0" y1="836.0" x2="720.0" y2="862.0" stroke="#2a1d14" stroke-width="9" stroke-linecap="round"/><line x1="655.0" y1="832.6" x2="649.0" y2="843.0" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="607.4" y1="785.0" x2="597.0" y2="791.0" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="604.0" y1="720.0" x2="578.0" y2="720.0" stroke="#2a1d14" stroke-width="9" stroke-linecap="round"/><line x1="607.4" y1="655.0" x2="597.0" y2="649.0" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/><line x1="655.0" y1="607.4" x2="649.0" y2="597.0" stroke="#2a1d14" stroke-width="5" stroke-linecap="round"/>
+  <path d="M697.5 573 L712.5 637.5 L687 675 L723 727.5
+           M712.5 637.5 L765 627 L802.5 600"
+        fill="none" stroke="#1a110b" stroke-width="3" stroke-linejoin="round" opacity="0.85"/>
+  <line x1="727.5" y1="708.7" x2="678.6" y2="782.5" stroke="#120c08" stroke-width="10.500000000000002" stroke-linecap="round"/>
+  <line x1="705.9" y1="735.7" x2="798.3" y2="633.1" stroke="#120c08" stroke-width="6.75" stroke-linecap="round"/>
+  <circle cx="720" cy="720" r="10.500000000000002" fill="#c4122f"/>
+  <circle cx="720" cy="720" r="150" fill="url(#shadeb)"/></g>
+  <g filter="url(#glow)"><ellipse cx="1950" cy="600" rx="22" ry="12" fill="#e9f7ff"/><ellipse cx="2010" cy="600" rx="22" ry="12" fill="#e9f7ff"/></g>
+  <text x="1420" y="730" text-anchor="middle" font-family="Nirmala UI, Mangal, sans-serif" font-weight="700" font-size="128" fill="#f1e8da" filter="url(#textglow)">सात बजकर सात</text>
+  <text x="1420" y="830" text-anchor="middle" font-family="Nirmala UI, Mangal, sans-serif" font-weight="600" font-size="54" fill="#d8c8a8">जब घंटी बजे... पीछे मत देखना</text>
+</svg>

@@ -1,5 +1,6 @@
 import type { Actor, CharacterDef, Expression, LineEffect, Pose, Project, Scene } from '../types';
 import { drawFx } from './fx';
+import { drawCard, drawClue } from './card';
 import { stripTags } from './eleven';
 import { drawCharacter, easeInOut, type PoseState, CHARACTER_HEIGHT } from './character';
 import { drawBackground, GROUND_Y, H, W } from './backgrounds';
@@ -31,6 +32,7 @@ export interface Frame {
   effect?: LineEffect;
   lt: number; // seconds into the current line
   fade: number; // 0..1 black overlay for scene transitions
+  st: number; // seconds into the current scene
 }
 
 const WIDE: Camera = { zoom: 1, cx: W / 2, cy: H / 2 };
@@ -166,7 +168,8 @@ export function computeFrame(p: Project, tl: Timeline | null, t: number, layoutS
     fade = Math.max(0, Math.min(1, 1 - edge / 0.6));
   }
   const effect = curLine >= 0 ? scene.lines[curLine].effect : undefined;
-  return { scene, sceneIndex, segment: seg, actors: frames, camera, subtitle, effect, lt, fade };
+  const st = tl && !layout ? t - (tl.sceneStarts[sceneIndex] ?? 0) : 1.5;
+  return { scene, sceneIndex, segment: seg, actors: frames, camera, subtitle, effect, lt, fade, st };
 }
 
 export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, t: number, opts: { subtitles: boolean; selectedActorId?: string }) {
@@ -177,6 +180,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, t: number, op
   ctx.scale(zoom, zoom);
   ctx.translate(-cx, -cy);
   drawBackground(ctx, f.scene.background, f.scene.customImageId ?? f.scene.imageUrl, f.scene.imageFit);
+  if (f.scene.clue) drawClue(ctx, f.scene.clue);
   for (const a of f.actors) {
     if (!a.visible) continue;
     ctx.save();
@@ -196,6 +200,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, t: number, op
   }
   ctx.restore();
   drawFx(ctx, f.scene.fx, t, f.effect, f.lt, f.fade);
+  if (f.scene.card) drawCard(ctx, f.scene.card, f.st, t, 1 - f.fade);
   if (opts.subtitles && f.subtitle && f.fade < 0.9) drawSubtitle(ctx, f.subtitle.name, f.subtitle.text);
 }
 
